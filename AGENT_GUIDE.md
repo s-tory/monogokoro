@@ -34,7 +34,7 @@ LeRobot = **datasets + policies + envs + robot control**, unified by a small set
 - **Envs** (sim) and **Robots** (real) — same action/observation contract so code swaps cleanly.
 - **CLI** — `lerobot-record`, `lerobot-train`, `lerobot-eval`, `lerobot-teleoperate`, `lerobot-calibrate`, `lerobot-find-port`, `lerobot-setup-motors`, `lerobot-replay`.
 
-See [`AGENTS.md`](./AGENTS.md) for repo architecture.
+See [`AGENTS_EN.md`](./AGENTS_EN.md) for repo architecture (the Japanese [`AGENTS.md`](./AGENTS.md) is canonical).
 
 ---
 
@@ -50,7 +50,7 @@ Skip §4. Pick a policy in §6, pick a duration in §7, then run `lerobot-train`
 
 ### Path C — "I just want to understand the codebase"
 
-Read §2 above, then `AGENTS.md` "Architecture", then open `src/lerobot/policies/act/` and `src/lerobot/datasets/lerobot_dataset.py` as canonical examples.
+Read §2 above, then `AGENTS_EN.md` "Architecture", then open `src/lerobot/policies/act/` and `src/lerobot/datasets/lerobot_dataset.py` as canonical examples.
 
 ---
 
