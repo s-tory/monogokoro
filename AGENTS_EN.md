@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Working agreements for agents (Claude and others) in this repository. `CLAUDE.md` is a symlink to [AGENTS.md](./AGENTS.md). The Japanese version is canonical; this is its English translation, alongside [AGENTS_CN.md](./AGENTS_CN.md) (简体中文). Whoever changes the Japanese brings the translations along in the same commit. Terms follow [`GLOSSARY.md`](./GLOSSARY.md).
+Guiding principles and working notes for agents (Claude and others) in this repository. `CLAUDE.md` is a symlink to [AGENTS.md](./AGENTS.md). The Japanese version is canonical; this is its English translation, alongside [AGENTS_CN.md](./AGENTS_CN.md) (简体中文). Whoever changes the Japanese brings the translations along in the same commit. Terms follow [`GLOSSARY.md`](./GLOSSARY.md).
 
 > **User-facing help → [`AGENT_GUIDE.md`](./AGENT_GUIDE.md)** (SO-101 setup, recording, picking a policy, training duration, eval — with copy-pasteable commands).
 

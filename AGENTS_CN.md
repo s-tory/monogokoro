@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本仓库中工作的智能体（Claude 等）的约定。`CLAUDE.md` 是指向 [AGENTS.md](./AGENTS.md) 的符号链接。以日文版为准，本文是它的简体中文译本，英文译本是 [AGENTS_EN.md](./AGENTS_EN.md)。修改日文版时，译本要在同一个提交里同步。术语以 [`GLOSSARY.md`](./GLOSSARY.md) 为准。
+在本仓库中工作的智能体（Claude 等）的行动指针与工作手册。`CLAUDE.md` 是指向 [AGENTS.md](./AGENTS.md) 的符号链接。以日文版为准，本文是它的简体中文译本，英文译本是 [AGENTS_EN.md](./AGENTS_EN.md)。修改日文版时，译本要在同一个提交里同步。术语以 [`GLOSSARY.md`](./GLOSSARY.md) 为准。
 
 > **面向使用者的帮助 → [`AGENT_GUIDE.md`](./AGENT_GUIDE.md)**（SO-101 的搭建、录制、选择策略、训练时长、评估，附可直接复制的命令）
 

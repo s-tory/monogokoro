@@ -1,6 +1,6 @@
 # AGENTS.md
 
-このリポジトリで作業するエージェント（Claude など）向けの取り決め。`CLAUDE.md` はこのファイルへのシンボリックリンク。正本はこの日本語版で、訳は [AGENTS_EN.md](./AGENTS_EN.md)（English）と [AGENTS_CN.md](./AGENTS_CN.md)（简体中文）。このファイルを変えたら、訳も同じコミットで揃える。用語の訳は [`GLOSSARY.md`](./GLOSSARY.md) に従う。
+このリポジトリで作業するエージェント（Claude など）の行動指針と、作業の手引き。`CLAUDE.md` はこのファイルへのシンボリックリンク。正本はこの日本語版で、訳は [AGENTS_EN.md](./AGENTS_EN.md)（English）と [AGENTS_CN.md](./AGENTS_CN.md)（简体中文）。このファイルを変えたら、訳も同じコミットで揃える。用語の訳は [`GLOSSARY.md`](./GLOSSARY.md) に従う。
 
 > **使う人向けのヘルプ → [`AGENT_GUIDE.md`](./AGENT_GUIDE.md)**（SO-101 のセットアップ、収録、ポリシーの選び方、学習時間、評価。コピペできるコマンド付き）
 
