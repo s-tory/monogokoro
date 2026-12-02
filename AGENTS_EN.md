@@ -6,7 +6,7 @@ Guiding principles and working notes for agents (Claude and others) in this repo
 
 ## Overview
 
-MONOGOKORO grew out of [LeRobot](https://github.com/huggingface/lerobot) and still merges from it. It builds the motor layers _underneath_ a policy for the SO-101: a spinal reflex that yields to contact, a cerebellum that learns to cancel a load before the reflex feels it, and the relays and memory tags around them. The policy on top (ACT today) is LeRobot's, unmodified. Why the layers are where they are is in [`README_EN.md`](./README_EN.md); what they are and where they live is under Architecture below.
+MONOGOKORO is development to test a hypothesis: giving AI a body ≈ a robot's mind emerging (≈ because whether the two are the same has not been measured). It grew out of [LeRobot](https://github.com/huggingface/lerobot) and still merges from it. It builds the layers _underneath_ a robot's policy; the policy on top is used unmodified. Why the layers are where they are is in [`README_EN.md`](./README_EN.md); what they are and where they live is under Architecture below.
 
 ## Principles
 

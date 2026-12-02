@@ -6,7 +6,7 @@
 
 ## 概要
 
-MONOGOKORO 由 [LeRobot](https://github.com/huggingface/lerobot) 发展而来，至今仍在合并上游。它为 SO-101 构建策略**之下**的运动层：对接触让步的脊髓反射、在反射感受到负载之前就学会把负载抵消掉的小脑，以及它们周围的中继和记忆标签。上层的策略（目前是 ACT）直接使用 LeRobot 的，不做改动。各层为什么在那个位置，见 [`README_CN.md`](./README_CN.md)；各层是什么、在哪里，见下面的“结构”。
+MONOGOKORO 是为验证一个假设而做的开发：“给 AI 一个身体 ≈ 机器人涌现出心”（用 ≈，是因为两者是否相同还没有测量）。它由 [LeRobot](https://github.com/huggingface/lerobot) 发展而来，至今仍在合并上游。它构建机器人策略**之下**的各层；上层的策略直接使用，不做改动。各层为什么在那个位置，见 [`README_CN.md`](./README_CN.md)；各层是什么、在哪里，见下面的“结构”。
 
 ## 原则
 
