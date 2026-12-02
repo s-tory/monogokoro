@@ -45,7 +45,8 @@ def _stub(cls):
         name: Motor(i + 1, "sts3215", MotorNormMode.RANGE_M100_100) for i, name in enumerate(JOINTS)
     }
     bus.model_resolution_table = {"sts3215": 4096}
-    bus.set_half_turn_homings.return_value = dict.fromkeys(JOINTS, 2048)
+    # 2047, not 2048: Homing_Offset is sign-magnitude with an 11-bit magnitude, so 2048 cannot be written.
+    bus.set_half_turn_homings.return_value = dict.fromkeys(JOINTS, 2047)
     bus.record_ranges_of_motion.return_value = (dict(SWEPT_MINS), dict(SWEPT_MAXES))
     return SimpleNamespace(
         bus=bus,
@@ -120,4 +121,4 @@ def test_wrist_roll_is_zeroed_on_the_middle_of_its_travel_not_on_the_enter_pose(
     (_, kwargs) = stub.bus.record_ranges_of_motion.call_args
     assert "wrist_roll" in kwargs["unwrap"]
     roll = stub.calibration["wrist_roll"]
-    assert (roll.homing_offset, roll.range_min, roll.range_max) == (2048 - 613, 113, 3981)
+    assert (roll.homing_offset, roll.range_min, roll.range_max) == (2047 - 613, 113, 3981)

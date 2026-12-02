@@ -24,7 +24,7 @@ def test_unwrap_step_takes_the_short_way_across_the_seam(prev, curr, step):
 
 def test_a_travel_already_centred_keeps_its_homing():
     # The follower's measured travel (2026-09-03), homed with ENTER at its middle.
-    assert center_homing_on_travel(2048, 113, 3981, 4096) == (2048, 113, 3981)
+    assert center_homing_on_travel(2000, 113, 3981, 4096) == (2000, 113, 3981)
 
 
 def test_rehoming_puts_the_middle_of_the_travel_at_half_a_turn():
@@ -36,7 +36,24 @@ def test_rehoming_puts_the_middle_of_the_travel_at_half_a_turn():
 
 def test_the_offset_stays_within_one_turn_of_zero():
     offset, _, _ = center_homing_on_travel(2000, 3000, 6000, 4096)
-    assert -2047 <= offset <= 2048
+    assert -2047 <= offset <= 2047
+
+
+def test_an_offset_of_2048_backs_off_one_count_to_fit_the_register():
+    # Homing_Offset is sign-magnitude with an 11-bit magnitude: 2048 raises in write_calibration.
+    # Reported in review of huggingface/lerobot#4583 (2026-10-01).
+    offset, lo, hi = center_homing_on_travel(2000, 157, 4033, 4096)
+    assert offset == 2047
+    # One count less homing reads one count higher: the old middle (2095) now reads 2048.
+    assert 2095 - (offset - 2000) == 2048
+    assert (lo, hi) == (110, 3986)
+
+
+def test_every_starting_offset_fits_the_register():
+    for homing in range(-2047, 2048):
+        offset, lo, hi = center_homing_on_travel(homing, 157, 4033, 4096)
+        assert -2047 <= offset <= 2047
+        assert hi - lo == 3876
 
 
 def test_a_joint_that_spins_a_full_turn_has_no_middle():

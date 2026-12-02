@@ -165,6 +165,12 @@ def center_homing_on_travel(
     # not change the reported position, which the servo already reports modulo one turn.
     new_offset = (round(homing_offset) + shift + half) % resolution - half
     new_min = half - span // 2
+    # The modulo lands in [-half, half + 1], but the register's magnitude stops at half (2047 for
+    # 11 bits), and +2048 and -2048 are the same position, so neither fits. Back off one count:
+    # Present = Actual - Homing, so the travel then reads one count higher.
+    if new_offset > half:
+        new_offset -= 1
+        new_min += 1
     return new_offset, new_min, new_min + span
 
 
