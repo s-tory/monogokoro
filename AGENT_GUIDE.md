@@ -34,7 +34,7 @@ LeRobot = **datasets + policies + envs + robot control**, unified by a small set
 - **Envs** (sim) and **Robots** (real) — same action/observation contract so code swaps cleanly.
 - **CLI** — `lerobot-record`, `lerobot-train`, `lerobot-eval`, `lerobot-teleoperate`, `lerobot-calibrate`, `lerobot-find-port`, `lerobot-setup-motors`, `lerobot-replay`.
 
-See [`AGENTS_EN.md`](./AGENTS_EN.md) for repo architecture (the Japanese [`AGENTS.md`](./AGENTS.md) is canonical).
+See [`AGENTS_EN.md`](./AGENTS_EN.md) "Architecture" for where the code lives (the Japanese [`AGENTS.md`](./AGENTS.md) is canonical).
 
 ---
 
@@ -61,7 +61,7 @@ Full details in [`docs/source/so101.mdx`](./docs/source/so101.mdx) and [`docs/so
 **4.1 Install**
 
 ```bash
-# uv (recommended — see AGENTS.md and CLAUDE.md)
+# uv (the CUDA/CPU route CI uses; the rig itself runs miniforge, see SETUP_XPU.md below)
 uv sync --locked --extra feetech          # SO-100/SO-101 motor stack
 # uv sync --locked --extra all            # everything
 # uv sync --locked --extra smolvla        # add SmolVLA deps
