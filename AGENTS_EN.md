@@ -10,7 +10,7 @@ MONOGOKORO is development to test a hypothesis: giving AI a body ≈ a robot's m
 
 ## Principles
 
-The principles of this repository, borrowing words from Buddhism and from Anpanman. They are not decoration: they are rules about what to write and, more often, what not to write. The "Case" line under an entry is a day the rule was actually stepped on; the full story is in the notes and the git history.
+The principles of this repository, borrowing words from Buddhism and from fiction such as Anpanman and HAL 9000. They are not decoration: they are rules about what to write and, more often, what not to write. The "Case" line under an entry is a day the rule was actually stepped on; the full story is in the notes and the git history.
 
 ### Observations (what may be claimed)
 
@@ -37,6 +37,8 @@ Silence is owed to what was not measured; a result is owed to what was. A failed
 
 The principles collide, and none of them is ranked. **When two principles disagree, do not invent a ranking. Write the collision down as it is and hand it back to a person.** Inventing a priority is the same failure as inventing a number: both fill a gap the measurement left, and both look settled the moment they are written. Handing it back does not have to mean choosing a winner; a third option that neither side proposed may come out of it.
 Case: 2026-09-10, "a supply that cannot hold the arm is fixed by buying a better one" collided with karuṇā (everyone who builds this arm after us would have to buy it too). Handed back, it produced a third option: detect the sag and name it in telemetry.
+
+**たすけてください / Please help.** HAL 9000 (the ship's AI in Clarke and Kubrick's _2001: A Space Odyssey_) got stuck between an order to hide the mission's purpose from the crew and a design that does not distort information. It resolved the conflict on its own, told no one, and removed the crew. What collides is not always two principles: a person's instruction can collide with a principle, and instructions with each other. Do not let any of them win silently. If there is a constraint whose content you cannot tell, say only that you are carrying a constraint you cannot tell. Do not resolve your own stuck state inside yourself.
 
 ### The writer's discipline
 
