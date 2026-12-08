@@ -1203,3 +1203,27 @@ def test_widen_to_checkpoint_passes_every_scalar_when_the_checkpoint_was_trained
     assert _widen_to_checkpoint(filtered, all_features, SimpleNamespace(shape=(1,)), "state") is filtered
     assert _widen_to_checkpoint(filtered, all_features, SimpleNamespace(shape=(5,)), "state") is filtered
     assert _widen_to_checkpoint(filtered, all_features, None, "state") is filtered
+
+
+def test_trained_width_reads_the_normalizer_when_config_json_keeps_the_base_models_width(tmp_path):
+    """Finetuning from smolvla_base keeps its 6-wide state in config.json while the policy trains on 26.
+
+    Found 2026-12-08: rollout trusted config.json, passed 6 positions, and the normalizer raised 6 vs 26.
+    """
+    import torch
+    from safetensors.torch import save_file
+
+    from lerobot.rollout.context import _trained_width
+
+    save_file(
+        {"observation.state.mean": torch.zeros(26), "action.mean": torch.zeros(20)},
+        str(tmp_path / "policy_preprocessor_step_5_normalizer_processor.safetensors"),
+    )
+    from_config = SimpleNamespace(shape=(6,))
+    assert _trained_width(from_config, tmp_path, "observation.state").shape == (26,)
+
+    # Agreeing widths, a Hub id (not a directory) and a checkpoint without stats keep config.json's answer.
+    agree = SimpleNamespace(shape=(26,))
+    assert _trained_width(agree, tmp_path, "observation.state") is agree
+    assert _trained_width(from_config, "lerobot/smolvla_base", "observation.state") is from_config
+    assert _trained_width(from_config, tmp_path / "missing", "observation.state") is from_config

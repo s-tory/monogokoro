@@ -26,6 +26,7 @@ from collections.abc import Callable
 from copy import copy
 from dataclasses import dataclass, field
 from threading import Event
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import torch
@@ -183,6 +184,40 @@ def _widen_to_checkpoint(
     )
     widened = {k: v for k, v in all_features.items() if isinstance(v, tuple) or k in all_scalars}
     return widened
+
+
+def _trained_width(checkpoint_feature, pretrained_path, key: str):
+    """The width the checkpoint's normalizer was fitted on, when it disagrees with config.json.
+
+    ``lerobot-train --policy.path=<base>`` overwrites ``output_features`` from the dataset but keeps
+    the base model's ``input_features`` (factory.py, upstream). SmolVLA pads the state to
+    ``max_state_dim``, so a 26-wide state trains fine while config.json still says 6 (smolvla_base);
+    found 2026-12-08 on the potechi finetune. The normalizer stats carry the width the policy saw.
+    """
+    from pathlib import Path
+
+    if pretrained_path is None or not Path(pretrained_path).is_dir():
+        return checkpoint_feature
+    from safetensors import safe_open
+
+    for stats_file in sorted(
+        Path(pretrained_path).glob("policy_preprocessor_step_*_normalizer_processor.safetensors")
+    ):
+        with safe_open(str(stats_file), framework="pt") as f:
+            names = list(f.keys())  # safe_open has no __contains__
+            if f"{key}.mean" not in names:
+                continue
+            width = f.get_slice(f"{key}.mean").get_shape()[0]
+        if checkpoint_feature is not None and checkpoint_feature.shape[0] == width:
+            return checkpoint_feature
+        logger.info(
+            "%s: config.json says %s wide, the normalizer was fitted on %d",
+            key,
+            None if checkpoint_feature is None else checkpoint_feature.shape[0],
+            width,
+        )
+        return SimpleNamespace(shape=(width,))
+    return checkpoint_feature
 
 
 def _align_state_feature_order(
@@ -457,7 +492,7 @@ def build_rollout_context(
     observation_features_hw = _widen_to_checkpoint(
         observation_features_hw,
         all_obs_features,
-        policy_config.input_features.get(OBS_STATE),
+        _trained_width(policy_config.input_features.get(OBS_STATE), cfg.policy.pretrained_path, OBS_STATE),
         "state",
     )
     policy_action_names = getattr(policy_config, "action_feature_names", None)
