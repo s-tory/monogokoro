@@ -15,6 +15,7 @@
 # limitations under the License.
 
 import logging
+import threading
 import time
 from functools import cached_property
 from typing import TYPE_CHECKING
@@ -92,6 +93,15 @@ class SO101ImpedanceFollower(Robot):
         self.config = config
         self.cameras = make_cameras_from_configs(config.cameras)
         self._shm_client: ImpedanceShmClient | None = None
+        # See `hold_last_action_ms`. The lock is not optional: `write_input` is a seqlock with one
+        # writer in mind, and two threads bumping `seq` at once can leave it even over torn data.
+        self._write_lock = threading.Lock()
+        self._last_input: dict | None = None
+        self._last_send_mono = 0.0
+        self._hold_stop = threading.Event()
+        self._hold_thread: threading.Thread | None = None
+        if config.hold_last_action_ms is not None and not config.hold_last_action_ms > 0:
+            raise ValueError(f"hold_last_action_ms must be > 0 or None, got {config.hold_last_action_ms}")
         # Checked here rather than at the shared-memory write: a mismatched length would otherwise
         # surface as a ctypes assignment error mid-episode, long after the run was configured.
         if len(config.pontine_context) != NUM_CONTEXT:
@@ -319,7 +329,33 @@ class SO101ImpedanceFollower(Robot):
             cam.connect()
 
         self.configure()
+        if self.config.hold_last_action_ms is not None:
+            self._hold_stop.clear()
+            self._hold_thread = threading.Thread(
+                target=self._hold_last_action, name="so101-hold-last-action", daemon=True
+            )
+            self._hold_thread.start()
         logger.info(f"{self} connected.")
+
+    # Under a third of the daemon's 75 ms watchdog, so one wakeup delayed by the GIL (switch
+    # interval 5 ms) or a busy core still lands well inside it. Derived, not tuned.
+    _HOLD_PERIOD_S = 0.02
+
+    def _write_input(self, **kwargs) -> None:
+        with self._write_lock:
+            self._shm().write_input(**kwargs)
+            self._last_input = kwargs
+            self._last_send_mono = time.monotonic()
+
+    def _hold_last_action(self) -> None:
+        bound_s = self.config.hold_last_action_ms / 1000
+        while not self._hold_stop.wait(self._HOLD_PERIOD_S):
+            with self._write_lock:
+                if self._last_input is None or self._shm_client is None:
+                    continue
+                if time.monotonic() - self._last_send_mono > bound_s:
+                    continue  # caller gone quiet past the bound: let the watchdog act
+                self._shm_client.write_input(**self._last_input)
 
     @property
     def is_calibrated(self) -> bool:
@@ -485,7 +521,7 @@ class SO101ImpedanceFollower(Robot):
             context.append(c)
             sent[f"context.{i}"] = c
 
-        shm.write_input(
+        self._write_input(
             target_pos=target_pos,
             k_gain=k_gain,
             d_gain=d_gain,
@@ -496,6 +532,13 @@ class SO101ImpedanceFollower(Robot):
 
     @check_if_not_connected
     def disconnect(self):
+        # First: nothing may keep the last target alive while the arm is being let go.
+        if self._hold_thread is not None:
+            self._hold_stop.set()
+            self._hold_thread.join()
+            self._hold_thread = None
+        with self._write_lock:
+            self._last_input = None
         if self.config.disable_torque_on_disconnect:
             for motor in self.impedance_joints:
                 try:

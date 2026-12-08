@@ -14,6 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import time
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -597,3 +598,84 @@ def test_observation_survives_the_record_pipeline(follower, tmp_path):
     # And ACT sizes its projections off this, so the width has to survive the last hop too.
     policy_features = dataset_to_policy_features(reloaded.features)
     assert policy_features[f"{OBS_STR}.state"].shape == (26,)
+
+
+# --- hold_last_action_ms: keep the daemon's watchdog fed while the caller is busy -------------
+
+
+def _connected_follower(shm_mock, **cfg_kwargs):
+    with patch(_PATCH_TARGET, return_value=shm_mock):
+        cfg = SO101ImpedanceFollowerRobotConfig(shm_name="test_shm", id="test", **cfg_kwargs)
+        robot = SO101ImpedanceFollower(cfg)
+        robot.calibration = {
+            motor: MotorCalibration(id=i + 1, drive_mode=0, homing_offset=0, range_min=0, range_max=4095)
+            for i, motor in enumerate(robot.impedance_joints)
+        }
+        robot.connect(calibrate=False)
+    return robot
+
+
+def _zero_action(robot):
+    action = {f"{motor}.pos": 0.0 for motor in robot.impedance_joints}
+    action["gripper.pos"] = 50.0
+    return action
+
+
+def test_without_hold_a_quiet_caller_lets_the_input_go_stale():
+    shm_mock = _make_shm_mock()
+    robot = _connected_follower(shm_mock, hold_last_action_ms=None)
+    robot.send_action(_zero_action(robot))
+    time.sleep(0.1)
+    assert shm_mock.write_input.call_count == 1
+    robot.disconnect()
+
+
+def test_hold_rewrites_the_same_input_during_a_stall_then_stops_at_the_bound():
+    # A 200 ms bound and a 100 ms stall: the sync-inference case, scaled down.
+    shm_mock = _make_shm_mock()
+    robot = _connected_follower(shm_mock, hold_last_action_ms=200.0)
+    robot.send_action(_zero_action(robot))
+    first = shm_mock.write_input.call_args
+    time.sleep(0.1)
+    assert shm_mock.write_input.call_count >= 3  # 20 ms period: ~5 rewrites, generous margin
+    assert all(c == first for c in shm_mock.write_input.call_args_list)
+    time.sleep(0.25)  # past the bound
+    settled = shm_mock.write_input.call_count
+    time.sleep(0.1)
+    assert shm_mock.write_input.call_count == settled  # the watchdog is allowed to act again
+    robot.disconnect()
+
+
+def test_hold_follows_the_latest_action_not_the_first():
+    shm_mock = _make_shm_mock()
+    robot = _connected_follower(shm_mock, hold_last_action_ms=200.0)
+    robot.send_action(_zero_action(robot))
+    second = _zero_action(robot)
+    second["gripper.pos"] = 10.0
+    robot.send_action(second)
+    latest = shm_mock.write_input.call_args
+    time.sleep(0.06)
+    assert shm_mock.write_input.call_args == latest
+    robot.disconnect()
+
+
+def test_hold_is_on_by_default():
+    assert SO101ImpedanceFollowerRobotConfig(shm_name="x", id="t").hold_last_action_ms == 500.0
+
+
+def test_disconnect_stops_the_hold_before_letting_go():
+    shm_mock = _make_shm_mock()
+    robot = _connected_follower(shm_mock, hold_last_action_ms=1000.0)
+    robot.send_action(_zero_action(robot))
+    robot.disconnect()
+    n = shm_mock.write_input.call_count
+    time.sleep(0.06)
+    assert shm_mock.write_input.call_count == n
+
+
+@pytest.mark.parametrize("bad", [0.0, -5.0])
+def test_hold_rejects_a_non_positive_bound(bad):
+    with patch(_PATCH_TARGET, return_value=_make_shm_mock()), pytest.raises(ValueError, match="hold_last"):
+        SO101ImpedanceFollower(
+            SO101ImpedanceFollowerRobotConfig(shm_name="x", id="t", hold_last_action_ms=bad)
+        )

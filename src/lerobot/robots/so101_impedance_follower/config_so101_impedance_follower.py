@@ -58,6 +58,24 @@ class SO101ImpedanceFollowerConfig:
     # `.pos` targets (in normalized units -- degrees or range -100..100 -- not raw ticks).
     max_relative_target: float | dict[str, float] | None = None
 
+    # Keep re-writing the last action to the daemon for up to this long after `send_action`, so a
+    # caller that goes quiet between actions does not trip the daemon's input watchdog (75 ms) and
+    # take the arm to duty 0. None = off: the input goes stale whenever the caller stops writing.
+    #
+    # On by default since 2026-12-08. 500 is above the worst inference tick measured that day
+    # (329 ms); the margin over it is not derived. A caller that writes every frame (teleop) is
+    # unaffected: the re-writes repeat what it already wrote.
+    #
+    # Why it exists: sync policy inference blocks the caller for one chunk. On 2026-12-08 SmolVLA's
+    # took ~200 ms and the arm went to duty 0 63 times in 120 s, median 159 ms each (read off the
+    # watchdog fault bit), sagging and kicking back at every chunk switch. ACT's 33-57 ms never did.
+    # A spinal cord holds posture while the cortex plans; it does not let go.
+    #
+    # The bound keeps what the watchdog is for: a thread of this process re-writes, so a dead
+    # process still stops the arm at once, and a caller hung past the bound still lets go. Raise it
+    # for a policy whose inference can stall longer than that.
+    hold_last_action_ms: float | None = 500.0
+
     cameras: dict[str, CameraConfig] = field(default_factory=dict)
 
     # Set to `True` for consistency with plain `SOFollower` datasets/policies.
