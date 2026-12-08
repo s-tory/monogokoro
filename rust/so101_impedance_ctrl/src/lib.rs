@@ -10,3 +10,6 @@ pub mod feetech;
 pub mod pontine;
 pub mod rt;
 pub mod shm;
+/// Smooths jumps in the commanded target; next to the cerebellum because losing the cerebellum is
+/// what makes corrections jerky. See the module doc.
+pub mod superpose;

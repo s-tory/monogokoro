@@ -62,6 +62,12 @@ Environment=RUST_LOG=info
 # mattering the first time someone adds a line while debugging.
 LogRateLimitIntervalSec=0
 
+# Per-session flags without reinstalling the unit: put SO101_EXTRA_ARGS="--flag value ..." in this
+# file and restart. The leading '-' makes a missing file mean "no extra flags". Written for the
+# 2026-12-08 interleaved superposition A/B, where each switch is one edit and one restart.
+# $SO101_EXTRA_ARGS is unbraced on purpose: systemd splits it on whitespace, and empty gives zero args.
+EnvironmentFile=-/home/s-tory/.config/so101/daemon.env
+
 WorkingDirectory=/home/s-tory/git/monogokoro/rust/so101_impedance_ctrl
 ExecStart=/home/s-tory/git/monogokoro/rust/so101_impedance_ctrl/target/release/so101_impedance_ctrl \
     --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5B42076600-if00 \
@@ -73,7 +79,19 @@ ExecStart=/home/s-tory/git/monogokoro/rust/so101_impedance_ctrl/target/release/s
     --cerebellum-cf-deadband 8 \
     --cerebellum-weights /home/s-tory/.local/share/so101/cerebellum.bin \
     --joint-pwm-max 1000,1000,1000,1000,1000,40 \
-    --joint-pwm-max-increasing 1000,1000,1000,1000,1000,100
+    --joint-pwm-max-increasing 1000,1000,1000,1000,1000,100 \
+    --superpose-threshold 24.0,46.0,67.0,28.0,29.0,102.8 \
+    --superpose-ms 150 \
+    $SO101_EXTRA_ARGS
+
+# Superposition (src/superpose.rs) is on. The thresholds are the largest per-frame increment in the
+# 48 teleoperated potechi demonstrations of 2026-09-25, in raw counts (degrees x 4095/360; the
+# gripper's percent x its 1594-count travel / 100), so nothing a human produced is touched. 150 ms was
+# chosen offline on 2026-12-08: the worst sync frame fell from 4.9x to 1.3x the human maximum there
+# and no further with longer T. On the arm, with the follower's hold_last_action_ms on, it halved the
+# duty kick after a chunk switch (median 120 vs 220 over 6 and 5 episodes; the ranges do not overlap)
+# and changed neither the success rate (2/6 vs 2/5) nor the position jerk. A different arm or a new
+# set of demonstrations means new thresholds. To turn it off, delete these two lines.
 
 # The gripper's 40 (closing, negative duty on this unit) is a trial, not a measurement. On 2026-09-25
 # a chip survived -42 for one frame and was broken by the time the duty reached -156. The same day,

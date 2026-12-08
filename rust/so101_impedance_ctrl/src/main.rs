@@ -24,6 +24,7 @@ use so101_impedance_ctrl::feetech::{self, FeetechBus};
 use so101_impedance_ctrl::pontine;
 use so101_impedance_ctrl::rt;
 use so101_impedance_ctrl::shm::{self, ShmLayout, NUM_MOTORS};
+use so101_impedance_ctrl::superpose::Superposer;
 
 /// Motor IDs, matching `src/lerobot/robots/so_follower/so_follower.py`'s `Motor(id, "sts3215", ...)`
 /// assignments: shoulder_pan=1, shoulder_lift=2, elbow_flex=3, wrist_flex=4, wrist_roll=5,
@@ -143,6 +144,22 @@ struct Cli {
     /// closed while the command sat at -40), so opening is the direction this names.
     #[arg(long, value_delimiter = ',')]
     joint_pwm_max_increasing: Vec<f32>,
+
+    /// Corrective superposition (see `superpose.rs`): per motor, the largest increment between two
+    /// consecutive input samples that passes straight through, in raw counts, comma-separated in ID
+    /// order. Anything beyond it is added in over `--superpose-ms` on a minimum-jerk profile instead
+    /// of being stepped into. Unset = off: every target is held as a step, as before.
+    ///
+    /// Meant to be set from the largest per-frame increment in teleoperated demonstrations, so that
+    /// nothing a human produced is touched and only what no demonstration contained is smoothed.
+    #[arg(long, value_delimiter = ',')]
+    superpose_threshold: Vec<f32>,
+
+    /// How long one correction takes to be added in, in milliseconds. Required with
+    /// `--superpose-threshold` and deliberately without a default: no value has been derived, and
+    /// it is chosen by measuring how far the duty jump at a chunk switch falls.
+    #[arg(long)]
+    superpose_ms: Option<f32>,
 
     /// Bit position of the direction flag in the PWM command register.
     ///
@@ -653,8 +670,33 @@ fn monotonic_ns() -> u64 {
 
 #[cfg(test)]
 mod cli_tests {
-    use super::Cli;
+    use super::{superposer_from_args, Cli};
     use clap::Parser;
+
+    #[test]
+    fn superposition_is_off_unless_both_halves_are_given_and_well_formed() {
+        let c = parse(&[]);
+        assert!(superposer_from_args(&c.superpose_threshold, c.superpose_ms)
+            .unwrap()
+            .is_none());
+        let c = parse(&[
+            "--superpose-threshold",
+            "1,2,3,4,5,6",
+            "--superpose-ms",
+            "150",
+        ]);
+        assert_eq!(c.superpose_threshold, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+        assert!(superposer_from_args(&c.superpose_threshold, c.superpose_ms)
+            .unwrap()
+            .is_some());
+        // Each half alone, a wrong count, and nonsense values are refused rather than ignored.
+        assert!(superposer_from_args(&[1.0; 6], None).is_err());
+        assert!(superposer_from_args(&[], Some(150.0)).is_err());
+        assert!(superposer_from_args(&[1.0; 5], Some(150.0)).is_err());
+        assert!(superposer_from_args(&[1.0; 6], Some(0.0)).is_err());
+        assert!(superposer_from_args(&[1.0; 6], Some(f32::NAN)).is_err());
+        assert!(superposer_from_args(&[-1.0, 1.0, 1.0, 1.0, 1.0, 1.0], Some(150.0)).is_err());
+    }
 
     fn parse(extra: &[&str]) -> Cli {
         let mut argv = vec![
@@ -698,6 +740,34 @@ mod cli_tests {
     }
 }
 
+/// `None` when `--superpose-threshold` is unset. An error for a half-specified or malformed pair,
+/// so a typo cannot silently leave it off.
+fn superposer_from_args(
+    thresholds: &[f32],
+    duration_ms: Option<f32>,
+) -> Result<Option<Superposer>, String> {
+    match (thresholds.is_empty(), duration_ms) {
+        (true, None) => Ok(None),
+        (true, Some(_)) => Err("--superpose-ms needs --superpose-threshold".into()),
+        (false, None) => {
+            Err("--superpose-threshold needs --superpose-ms (no default: see --help)".into())
+        }
+        (false, Some(ms)) => {
+            let t: [f32; NUM_MOTORS] = thresholds.try_into().map_err(|_| {
+                format!(
+                    "--superpose-threshold needs {NUM_MOTORS} values, got {}",
+                    thresholds.len()
+                )
+            })?;
+            // Written so NaN fails too: a NaN is neither > 0 nor >= 0.
+            if !ms.is_finite() || ms <= 0.0 || t.iter().any(|v| !v.is_finite() || *v < 0.0) {
+                return Err("--superpose-ms must be > 0 and every threshold >= 0".into());
+            }
+            Ok(Some(Superposer::new(t, ms / 1000.0)))
+        }
+    }
+}
+
 fn main() {
     // `info` by default rather than `env_logger`'s `error`, because everything this daemon says
     // about its own state -- the config line, which privileged steps it got, the servo-error
@@ -731,6 +801,15 @@ fn main() {
         joint_pwm_caps(args.pwm_max, &args.joint_pwm_max_increasing)
             .unwrap_or_else(|e| panic!("--joint-pwm-max-increasing: {e}"))
     };
+    let mut superposer = superposer_from_args(&args.superpose_threshold, args.superpose_ms)
+        .unwrap_or_else(|e| panic!("{e}"));
+    match (&superposer, args.superpose_ms) {
+        (Some(_), Some(ms)) => log::info!(
+            "superpose: thresholds={:?} counts/sample, duration={ms} ms",
+            args.superpose_threshold
+        ),
+        _ => log::info!("superpose: off"),
+    }
 
     let shmem = create_shm_reclaiming_stale(&args.shm_name);
     // SAFETY: the segment is exactly sized for `ShmLayout` and only this process writes the
@@ -1225,6 +1304,17 @@ fn main() {
         }
 
         let safe = fresh && !blind;
+
+        // Smooth only what the writer jumped by; an untrusted tick forgets the stream so a resumed
+        // one is taken as it stands rather than "corrected" toward.
+        let target_pos = match superposer.as_mut() {
+            Some(sp) if safe => sp.target(target_pos, input_ts, now_ns),
+            Some(sp) => {
+                sp.reset();
+                target_pos
+            }
+            None => target_pos,
+        };
 
         // The cerebellum's contribution, already clamped, slew-limited, masked to the configured
         // joints, and zeroed if this tick is unsafe or the thread has stopped publishing. Read
