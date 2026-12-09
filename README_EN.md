@@ -7,8 +7,10 @@
        alt="The SO-101 starts from rest, picks one potato chip out of the green bowl, places it on the near plate and returns to rest (real time). Click for the video on YouTube" /></a>
 </p>
 
-MONOGOKORO is development to test a hypothesis: giving AI a body ≈ a robot's mind emerging (≈ because
-whether the two are the same has not been measured).
+MONOGOKORO's mission:
+
+> **Give AI a body,\
+> until a mind sprouts in things.**
 
 A fork of [LeRobot](https://github.com/huggingface/lerobot) that gives the SO-101 two of the motor
 layers that sit _underneath_ a policy: a **spinal reflex** whose joints and gripper yield to contact
