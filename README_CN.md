@@ -26,7 +26,7 @@ ACT、SmolVLA 这样的策略，在它们**之下**加了几层。
 | 不经回路就应答接触 | 肌肉与组织 | 硅胶指套＋天然橡胶指套                 | —        |
 | 碰到东西就卸力     | 脊髓反射   | Rust 守护进程，实时线程                | 400 Hz   |
 | 预先抵消负载       | 小脑       | iGPU 上的 Vulkan，从自己的误差在线学习 | 200 Hz   |
-| 看，然后决定做什么 | 大脑       | ACT 等策略（不改动）                   | 约 30 Hz |
+| 看，然后决定做什么 | 大脑新皮层 | ACT、SmolVLA（不改动）                 | 约 30 Hz |
 
 除了位置，策略还输出每个关节的刚性（K）和阻尼（D）。怎么做的、每层为什么放在那里、测了什么、哪些
 预测落空了，都在 [README_DETAILS_CN.md](README_DETAILS_CN.md)。
@@ -273,6 +273,20 @@ lerobot-rollout --strategy.type=episodic \
 
 **这台机器上的结果：** 同一个 ACT 检查点（5 个 epoch），2026-09-28 在 5 个回合里有 3 个把薯片送到了盘子上，
 2026-12-09 的 4 个回合全部失败。差别在哪里还没有分离出来。2026-09-28 的主要失败是把薯片夹碎。
+
+### 改用 SmolVLA 的话
+
+代替 ACT，SmolVLA 也在这台机器的实机上动起来了（2026-12-08）。只写和 ACT 不同的地方。
+
+- 训练从预训练好的 `--policy.path=lerobot/smolvla_base` 开始（不写 `--policy.type`；第一次会下载约 900 MB）。
+- smolvla_base 用 `camera1`、`camera2` 这样的名字接收相机，所以训练和实机都要加上改名：`--rename_map='{"observation.images.wrist_left":"observation.images.camera1","observation.images.wrist_right":"observation.images.camera2"}'`。
+  **实机上也不能省。** rollout 会用这个参数的值覆盖检查点里保存的改名。
+- 这台机器用的是 batch 64、20000 步。batch 64 时 XPU 内存约 14.6 GiB，速度每秒 8.4 个样本，20000 步约
+  42 小时（乘出来的，2026-12-01）。
+- 一次推理约 200 ms（ACT 是 33〜57 ms），比守护进程的看门狗（75 ms）长。这期间由从臂的 `hold_last_action_ms`
+  （默认 500 ms）一直保持上一条指令。用默认值即可。
+- **结果：** 用 20000 步的检查点，同步推理 5 个回合里 0 个、`--inference.type=rtc`（异步＋实时分块）5 个回合里
+  1 个把薯片送到了盘子上。两者都有 3 个回合把薯片夹碎了（2026-12-08）。
 
 ## 已知限制
 

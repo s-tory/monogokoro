@@ -27,7 +27,7 @@ before it shows. Layers that copy those two sit here on one laptop.
 | Answers contact with no loop   | muscle, tissue | silicone finger cots plus natural-rubber finger cots   | --     |
 | Yields when it hits something  | spinal reflex  | a Rust daemon, realtime thread                         | 400 Hz |
 | Cancels the load ahead of time | cerebellum     | Vulkan on the iGPU, learning online from its own error | 200 Hz |
-| Looks, and decides what to do  | cerebrum       | a policy such as ACT (unmodified)                      | ~30 Hz |
+| Looks, and decides what to do  | neocortex      | ACT or SmolVLA (unmodified)                            | ~30 Hz |
 
 Besides positions, the policy also outputs a stiffness (K) and a damping (D) per joint. How it is built,
 why each layer sits where it does, and what was measured and what turned out wrong are in
@@ -300,6 +300,24 @@ lerobot-rollout --strategy.type=episodic \
 **Results on this machine:** the same ACT checkpoint (5 epochs) carried the chip to the plate in 3 of 5
 episodes on 2026-09-28, and failed all 4 on 2026-12-09. What differed has not been separated yet. The main
 failure on 2026-09-28 was breaking the chip.
+
+### Using SmolVLA instead
+
+SmolVLA has run on this machine's arm too, in place of ACT (2026-12-08). Only what differs from ACT:
+
+- Training starts from the pretrained `--policy.path=lerobot/smolvla_base` (no `--policy.type`; the first
+  run downloads about 900 MB).
+- smolvla_base takes its cameras under the names `camera1`, `camera2`, so add the renaming to training and
+  to the arm alike: `--rename_map='{"observation.images.wrist_left":"observation.images.camera1","observation.images.wrist_right":"observation.images.camera2"}'`. **The arm needs it too.** Rollout overwrites the renaming stored in the
+  checkpoint with this flag's value.
+- On this machine: batch 64, 20000 steps. XPU memory about 14.6 GiB at batch 64; 8.4 samples a second, so
+  20000 steps is about 42 hours (multiplied, 2026-12-01).
+- One inference takes about 200 ms (ACT: 33-57 ms), longer than the daemon's watchdog (75 ms). Meanwhile
+  the follower's `hold_last_action_ms` (default 500 ms) keeps the last command alive. Leave it at the
+  default.
+- **Results:** with the 20000-step checkpoint, synchronous inference carried the chip to the plate in 0 of 5
+  episodes, and `--inference.type=rtc` (asynchronous, with real-time chunking) in 1 of 5. Both broke the
+  chip in 3 (2026-12-08).
 
 ## Known limitations
 
