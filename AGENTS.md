@@ -6,7 +6,7 @@
 
 ## 概要
 
-MONOGOKORO のミッションは「AIに身体を与える　物に心が芽生えるまで」。[LeRobot](https://github.com/huggingface/lerobot) から育ち、今も上流をマージしている。作っているのはロボットのポリシーの**下**の層で、上に載るポリシーは改造せずに使う。層がなぜそこにあるかは [`README.md`](./README.md)、何がどこにあるかは下の「構成」。
+MONOGOKORO のミッションは「AIに身体を与える　物に心が芽生えるまで」。[LeRobot](https://github.com/huggingface/lerobot) から育ち、今も上流をマージしている。作っているのはロボットのポリシーの**下**の層で、上に載るポリシーは改造せずに使う。層がなぜそこにあるかは [`README_DETAILS.md`](./README_DETAILS.md)、何がどこにあるかは下の「構成」。
 
 ## 原則
 
