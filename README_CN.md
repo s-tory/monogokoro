@@ -186,12 +186,13 @@ Ctrl-C 结束。
 lerobot-teleoperate \
   --robot.type=so101_impedance_follower --robot.shm_name=so101_impedance --robot.id=my_follower \
   --teleop.type=so101_leader --teleop.port=<主臂的 by-id> --teleop.id=my_leader \
-  --robot.cameras="{ wrist_left: {type: opencv, index_or_path: <相机的 by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
+  --robot.cameras="{ wrist_left:  {type: opencv, index_or_path: <左相机的 by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG},
+                    wrist_right: {type: opencv, index_or_path: <右相机的 by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
   --display_data=true
 ```
 
 **走通的标志：** 刚启动时，从臂**慢慢地**向主臂的姿态靠过去（每秒最多 10°，离得远就要几秒），追上之后就一直
-跟着。推它会卸力，松手会回来。没有相机的话，把 `--robot.cameras` 那一整行删掉即可。
+跟着。推它会卸力，松手会回来。只有 1 台相机的话删掉 `wrist_right` 那一行，没有相机就把 `--robot.cameras` 整个删掉。by-path 用 `ls -l /dev/v4l/by-path/` 查看。
 
 ### 7. 实时内核（可以往后放）
 
@@ -210,7 +211,8 @@ CPU 核。**只写 `isolcpus`、`nohz_full`、`rcu_nocbs` 这三个的话，这�
 lerobot-record \
   --robot.type=so101_impedance_follower --robot.shm_name=so101_impedance --robot.id=my_follower \
   --teleop.type=so101_leader --teleop.port=<主臂的 by-id> --teleop.id=my_leader \
-  --robot.cameras="{ wrist_left: {type: opencv, index_or_path: <相机的 by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
+  --robot.cameras="{ wrist_left:  {type: opencv, index_or_path: <左相机的 by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG},
+                    wrist_right: {type: opencv, index_or_path: <右相机的 by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
   --dataset.repo_id=<名字>/my_task --dataset.single_task="<用一句话写任务>" \
   --dataset.num_episodes=50 --dataset.episode_time_s=120 --dataset.reset_time_s=15 \
   --dataset.push_to_hub=false --display_data=true
@@ -260,7 +262,8 @@ lerobot-train \
 ```bash
 lerobot-rollout --strategy.type=episodic \
   --robot.type=so101_impedance_follower --robot.shm_name=so101_impedance --robot.id=my_follower \
-  --robot.cameras="{ wrist_left: {type: opencv, index_or_path: <相机的 by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
+  --robot.cameras="{ wrist_left:  {type: opencv, index_or_path: <左相机的 by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG},
+                    wrist_right: {type: opencv, index_or_path: <右相机的 by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
   --policy.path=outputs/train/act_my_task/checkpoints/<步数>/pretrained_model \
   --dataset.repo_id=<名字>/rollout_my_task --dataset.single_task="<与训练时相同的那句话>" \
   --dataset.num_episodes=5 --dataset.episode_time_s=120 --dataset.reset_time_s=20 \

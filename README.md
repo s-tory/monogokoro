@@ -192,13 +192,14 @@ python examples/check_so101_impedance.py --shm-name so101_impedance
 lerobot-teleoperate \
   --robot.type=so101_impedance_follower --robot.shm_name=so101_impedance --robot.id=my_follower \
   --teleop.type=so101_leader --teleop.port=<リーダーの by-id> --teleop.id=my_leader \
-  --robot.cameras="{ wrist_left: {type: opencv, index_or_path: <カメラの by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
+  --robot.cameras="{ wrist_left:  {type: opencv, index_or_path: <左カメラの by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG},
+                    wrist_right: {type: opencv, index_or_path: <右カメラの by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
   --display_data=true
 ```
 
 **通った印：** 起動直後、フォロワーがリーダーの姿勢へ**ゆっくり**寄っていき（毎秒 10° まで。離れていれば
 数秒かかる）、追いついたらそのまま追う。押すと受け流して、離すと戻る。
-カメラが無いなら `--robot.cameras` の行ごと消してよい。
+カメラが 1 台なら `wrist_right` の行を消す。無いなら `--robot.cameras` ごと消してよい。by-path は `ls -l /dev/v4l/by-path/` で見る。
 
 ### 7. リアルタイムカーネル（後回しにできる）
 
@@ -219,7 +220,8 @@ lerobot-teleoperate \
 lerobot-record \
   --robot.type=so101_impedance_follower --robot.shm_name=so101_impedance --robot.id=my_follower \
   --teleop.type=so101_leader --teleop.port=<リーダーの by-id> --teleop.id=my_leader \
-  --robot.cameras="{ wrist_left: {type: opencv, index_or_path: <カメラの by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
+  --robot.cameras="{ wrist_left:  {type: opencv, index_or_path: <左カメラの by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG},
+                    wrist_right: {type: opencv, index_or_path: <右カメラの by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
   --dataset.repo_id=<名前>/my_task --dataset.single_task="<タスクを 1 文で>" \
   --dataset.num_episodes=50 --dataset.episode_time_s=120 --dataset.reset_time_s=15 \
   --dataset.push_to_hub=false --display_data=true
@@ -271,7 +273,8 @@ lerobot-train \
 ```bash
 lerobot-rollout --strategy.type=episodic \
   --robot.type=so101_impedance_follower --robot.shm_name=so101_impedance --robot.id=my_follower \
-  --robot.cameras="{ wrist_left: {type: opencv, index_or_path: <カメラの by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
+  --robot.cameras="{ wrist_left:  {type: opencv, index_or_path: <左カメラの by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG},
+                    wrist_right: {type: opencv, index_or_path: <右カメラの by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
   --policy.path=outputs/train/act_my_task/checkpoints/<ステップ>/pretrained_model \
   --dataset.repo_id=<名前>/rollout_my_task --dataset.single_task="<学習と同じ 1 文>" \
   --dataset.num_episodes=5 --dataset.episode_time_s=120 --dataset.reset_time_s=20 \

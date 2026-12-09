@@ -204,13 +204,14 @@ comes back to it.
 lerobot-teleoperate \
   --robot.type=so101_impedance_follower --robot.shm_name=so101_impedance --robot.id=my_follower \
   --teleop.type=so101_leader --teleop.port=<leader by-id> --teleop.id=my_leader \
-  --robot.cameras="{ wrist_left: {type: opencv, index_or_path: <camera by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
+  --robot.cameras="{ wrist_left:  {type: opencv, index_or_path: <left camera by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG},
+                    wrist_right: {type: opencv, index_or_path: <right camera by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
   --display_data=true
 ```
 
 **You are through when:** right after start the follower moves **slowly** toward the leader's pose (at
 most 10° a second, so a few seconds if they are far apart), then follows it. Push it and it yields; let go
-and it returns. Without a camera, delete the `--robot.cameras` line.
+and it returns. With one camera, delete the `wrist_right` line; with none, delete `--robot.cameras` altogether. List the by-path links with `ls -l /dev/v4l/by-path/`.
 
 ### 7. Realtime kernel (can wait)
 
@@ -232,7 +233,8 @@ interrupts off the core. As step 0 says, a GPU whose driver is not in-tree canno
 lerobot-record \
   --robot.type=so101_impedance_follower --robot.shm_name=so101_impedance --robot.id=my_follower \
   --teleop.type=so101_leader --teleop.port=<leader by-id> --teleop.id=my_leader \
-  --robot.cameras="{ wrist_left: {type: opencv, index_or_path: <camera by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
+  --robot.cameras="{ wrist_left:  {type: opencv, index_or_path: <left camera by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG},
+                    wrist_right: {type: opencv, index_or_path: <right camera by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
   --dataset.repo_id=<name>/my_task --dataset.single_task="<the task in one sentence>" \
   --dataset.num_episodes=50 --dataset.episode_time_s=120 --dataset.reset_time_s=15 \
   --dataset.push_to_hub=false --display_data=true
@@ -285,7 +287,8 @@ Start the daemon again, then:
 ```bash
 lerobot-rollout --strategy.type=episodic \
   --robot.type=so101_impedance_follower --robot.shm_name=so101_impedance --robot.id=my_follower \
-  --robot.cameras="{ wrist_left: {type: opencv, index_or_path: <camera by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
+  --robot.cameras="{ wrist_left:  {type: opencv, index_or_path: <left camera by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG},
+                    wrist_right: {type: opencv, index_or_path: <right camera by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
   --policy.path=outputs/train/act_my_task/checkpoints/<step>/pretrained_model \
   --dataset.repo_id=<name>/rollout_my_task --dataset.single_task="<the same sentence as training>" \
   --dataset.num_episodes=5 --dataset.episode_time_s=120 --dataset.reset_time_s=20 \
