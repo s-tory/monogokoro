@@ -4,9 +4,118 @@
 
 ← back to [README_EN.md](README_EN.md)
 
-The long half of the README: the per-layer write-ups from "What this fork adds", the A/B latency work from "Measured, not assumed", and the body of every entry under "Known limitations".
+The README says how to use it (up to a moving arm); this page says what is inside: why these layers, how each is built, the measured values, the A/B latency work, and the body of every known limitation.
+
+## Why
+
+Almost everything called _Physical AI_ is a story about the cortex. The layer that actually touches
+physics -- the one that answers contact in real time -- has been left empty.
+
+The goal is to build the layers below the policy out of hardware anyone can buy and software anyone
+can read. Not a lab rig: 3D-printed arms, hobby servos, a laptop, a mainline kernel, and the
+integrated GPU that was already in it.
+
+Stock SO-101 control writes `Goal_Position` and lets the servo's internal PID drive there. That
+controller has no notion of contact: blocked by an object, it keeps increasing effort toward a
+position it will never reach. A potato chip snaps before the arm can be said to have felt it. And
+the policy has no vocabulary for the difference between _press firmly_ and _hold gently_ --
+`Goal_Position` is the only thing it can say.
+
+Biology does not solve this in the brain. The stretch reflex is a spring-damper closed in the
+spinal cord, and descending commands do not specify force -- they set an equilibrium position and,
+via gamma motor neurons, the _gain_ of that reflex.
+
+A reflex alone is not enough, and its shortfall is exactly measurable. It can only answer an error
+that has already happened, so a joint carrying a standing load sits `holding_duty / K` below its
+target forever, and the only way a feedback law can shrink that droop is to raise `K` -- to hand
+back the compliance it was there to provide. Cancelling the load _before_ the error appears is a
+different job, and biology gives it to a different structure.
+
+So there are four layers here, and each is where it is for a reason:
+
+|                                         | biology                    | here                                                   | rate   |
+| --------------------------------------- | -------------------------- | ------------------------------------------------------ | ------ |
+| answers contact with no loop at all     | preflex: muscle and tissue | three silicone finger caps per jaw, under a rubber cot | --     |
+| fast local loop, brain not involved     | stretch reflex             | Rust daemon, `SCHED_FIFO`, isolated core               | 400 Hz |
+| prediction, learned from its own errors | cerebellum                 | Vulkan compute on the iGPU, own thread                 | 200 Hz |
+| slow loop through perception            | visual feedback            | ACT                                                    | ~30 Hz |
+
+The ~13x separation between the reflex and ACT is roughly the one biology runs at, and it is the
+reason the control law does not live in Python. The cerebellum sits between them and, like its
+namesake, _outside_ the reflex arc -- it corrects the loop without ever being inside it.
+
+The pontine relay has no row in that table, because it is not a rung on this ladder -- it is a
+path. It carries context down from the top of the stack to the cerebellum's mossy fibres, closes no
+loop of its own, and therefore has no rate. What it carries, and what it deliberately does not, is
+[section 5](#5-a-pontine-relay-so-the-cerebellum-can-be-told-what-it-is-holding).
+
+The top row is the cheapest thing in this repository and possibly the most load-bearing. Contact
+transients are faster than any loop on the list: a fingertip meeting an object produces its force
+spike well inside the reflex's 2.5 ms tick, so whatever answers it _first_ cannot be a controller at
+all. Biology's answer is the **preflex** -- the intrinsic mechanical response of muscle and tissue,
+at zero latency, before any reflex arc has been traversed. Here it is three silicone finger caps
+stacked on each jaw -- the thick anti-chapping kind, ~2 mm wall (ours are Rimikuru finger
+supporters), not the thin office cots sold for counting paper -- and it is why a soft-fingered
+animal can be careless with a fragile object in a way a hard-fingered gripper cannot. A **natural-rubber finger cot** with a dotted grip surface now goes
+over the top of it -- why, and how to fit it, is in
+[the silicone fingertips split after two weeks](#the-silicone-fingertips-split-after-two-weeks).
+
+<p align="center">
+  <img src="media/readme/gripper_chip_20260918.jpg" width="520"
+       alt="The SO-101 gripper, orange natural-rubber finger cots with a dotted grip surface pulled over each jaw, holding one potato chip upright between them above a glass plate of chips, a Pringles can standing out of focus at the left" />
+</p>
+
+It also gives the gripper a finer sense of touch, which is less obvious. Grip force was always
+readable -- after contact the commanded position keeps advancing while the achieved one stops, and
+`pwm = K * err` follows the squeeze. What a compliant fingertip changes is the _scale_: the same
+range of force now spreads across far more encoder counts, which is exactly why a load cell has a
+flexure, to turn force into a displacement large enough to measure. The signal was already there;
+the padding gives it a finer ruler. By how much, on this arm, is not measured yet -- and the
+candidate that could eat the whole effect is the static friction described under [Known limitations](#known-limitations).
+
+None of these four layers is a new idea. Impedance control is Hogan, 1985. A granule expansion read
+out linearly and taught by a climbing fibre is Marr, Albus and Ito -- and Albus built a controller
+out of it in 1975. Compliance in series with a sensor, so that force becomes a displacement big
+enough to measure, is what a series elastic actuator has been since 1995. Bilateral teleoperation
+driven by position error is older than any of them.
+
+What is new is where they run. Each arrived attached to hardware a person could not simply buy: a
+torque-controlled arm, a dSPACE box or a DSP card to close the fast loop, something substantial to
+do the learning on. All four now fit on a laptop -- the adaptive layer on the integrated GPU that
+came with it, the real-time loop on a mainline kernel, since PREEMPT_RT was merged upstream in 2024
+and has only been ordinary for about two years.
+
+So the contribution here is not a mechanism. It is the port, and the numbers that come with it: what
+a Marr-Albus layer actually costs on an Arc 140V, why it cannot go inside the control tick, what a
+hobby servo bus will do at 400 Hz. None of those could be looked up. They are why the section below
+on what was measured is as long as it is.
 
 ## What this fork adds
+
+```
+   operator's hand                                                        camera
+        │  ▲                                                                 │
+   ┌────┴──┴────┐                                                            │
+   │ SO-101     │  gripper: force feedback ──┐                               │
+   │ leader     │  5 joints: backdriven      │                               ▼
+   └────────────┘                            │                    ┌──────────────────┐
+        │ pos                                │                    │ ACT              │
+        ▼                                    │                    │                  │
+   ╔═══════════════════════════════════════╗ │                    │ in:  images      │
+   ║ Rust RT daemon  ·  400 Hz             ║◄┘   shared memory    │      pos    ×6   │
+   ║ SCHED_FIFO, isolated core             ║◄──── seqlock ───────►│      current×6   │
+   ║  pwm = K·Δx + D·Δv + ff   (6 motors)  ║                      │                  │
+   ║  owns both serial buses               ║                      │ out: pos ×6 ┐    │
+   ╚═══════════════════════════════════════╝                      │      K   ×6 ├ ×N │
+     │ PWM   ▲ pos, current    │ state  ▲ ff                      │      D   ×6 ┘    │
+     ▼       │                 ▼        │                         └──────────────────┘
+   ┌───────────┐          ╔═════════════════════════╗
+   │ SO-101    │          ║ cerebellum · 200 Hz     ║
+   │ follower  │          ║ Vulkan on the Intel iGPU║
+   │ 6×STS3215 │          ║ 16384 granule → 6 PC    ║
+   └───────────┘          ║ three-factor Hebbian    ║
+                          ╚═════════════════════════╝
+```
 
 ### 1. Impedance control on a PREEMPT_RT isolated core
 
@@ -58,7 +167,7 @@ shapes, so widening the robot's declared features is sufficient.
 |                           | stock SO-101     | this fork                                                                            |
 | ------------------------- | ---------------- | ------------------------------------------------------------------------------------ |
 | `observation.state`       | `pos` ×6 → **6** | (`pos` + `current_avg` + `pwm_cmd` + `ff_pwm`) ×6 + rail + cerebellum flags → **26** |
-| `action` (per chunk step) | `pos` ×6 → **6** | `pos` ×6 + `K` ×6 + `D` ×6 → **18**                                                  |
+| `action` (per chunk step) | `pos` ×6 → **6** | `pos` ×6 + `K` ×6 + `D` ×6 + pontine context ×2 → **20**                             |
 
 **Input.** Each motor's `Present_Current` is sampled one servo per tick round-robin and averaged in
 Rust over a fixed window (~0.5 s at the defaults). ACT reads the pre-averaged value at camera rate,
@@ -119,13 +228,13 @@ online and unconditional -- no dataset, no training phase, no episode boundary. 
 it is teleoperated, while ACT drives it, and while it sits still; point `--cerebellum-weights` at a
 file and what it learns accumulates across runs.
 
-It never runs inside the control loop; see [Measured, not assumed](README_EN.md#measured-not-assumed) for the
+It never runs inside the control loop; see [Measured, not assumed](#measured-not-assumed) for the
 two numbers that make that non-negotiable. The handoff is a seqlock in both directions, so a slow or
 dead cerebellum cannot stall the reflex, and nothing is lost by the delay while the iGPU is not
 carrying heavy work of its own -- the load being predicted is quasi-static
 ([Known limitations](#known-limitations)).
 
-**Off by default**, and safe to switch on mid-hold: the weights start at zero, so an untrained
+**Off by default in the binary** (the systemd unit turns it on), and safe to switch on mid-hold: the weights start at zero, so an untrained
 network contributes exactly nothing. Its output is clamped, slew-limited in both directions, and
 zeroed by every fail-safe the reflex has. The gripper is excluded from it entirely -- a gripper that
 learns its own grasp keeps squeezing after the object is gone. Full safety envelope and tuning:
@@ -168,6 +277,35 @@ convergence and then the other (most granule cells draw no context fibre, so the
 shared, and blocked training leaves the first context reading 98 where it should read 40) --
 `--robot.pontine_context_cycle` rotates them per kept episode so one recording run interleaves
 on its own.
+
+## Measured, not assumed
+
+Development is on a ThinkPad X1 Carbon Gen 13 -- Core Ultra 7 258V (Lunar Lake), Arc 140V iGPU.
+Several numbers here were settled on that hardware after their documented or intuitive values turned
+out to be wrong. They are specific to it and worth re-measuring on another machine:
+
+| what                  | value                                        | how it was settled                                                                                                                                                                                                           |
+| --------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PWM sign bit          | **10**                                       | bit 11 (per upstream's docstring) does not reverse the joint -- it is consumed as extra magnitude                                                                                                                            |
+| `--invert-pwm`        | **true**                                     | with the right sign bit, positive duty still lowers the encoder                                                                                                                                                              |
+| per-joint K           | **3/8/3/1.3/1/1**                            | chosen blind by hand on the 7.4 V supply with the cerebellum on. The old route -- read the PWM held at K=1 as each joint's gravity+friction duty -- was dropped: a joint at rest cannot tell balance from static friction    |
+| per-joint D           | ≈ K/40                                       | bounded from above by the velocity quantisation noise floor, not by stability                                                                                                                                                |
+| wrist stereo baseline | **55 mm**                                    | estimated 57.8 mm from disparity, measured 55 mm with a ruler. The 5% gap is a constant rotation offset riding on the disparity (+39 px), matching the +42 px measured independently in the vertical direction               |
+| recording resolution  | **640x360**                                  | this camera's 4:3 modes do not add height, they crop 25% off the width. At 640x480 the stereo overlap falls from 58% to 43%, and it costs 25% more pixels than 640x360. ACT does not resize, so pixel count is training cost |
+| iGPU compute queues   | **1**                                        | one queue family, one queue, shared with graphics -- a compute submission cannot be scheduled around the compositor, and no CPU isolation changes that                                                                       |
+| cerebellum step       | 307 µs mean idle, **2969 µs max under load** | one step can outlast an entire 2.5 ms control period; the max barely moves with layer size, so it is submission jitter rather than compute                                                                                   |
+| ACT forward pass      | **30 ms** (bf16), 44 ms (fp32)               | on the iGPU, two 480x640 cameras; 16 ms with one, so vision dominates. `n_action_steps` defaults to 100, so a 30 Hz robot infers once every 3.3 s -- 0.9% duty. `examples/load_igpu_with_act.py`                             |
+
+<p align="center">
+  <img src="media/readme/wrist_stereo.jpg" width="420"
+       alt="Two U20CAM-1080P camera boards on a printed bracket at the SO-101 wrist, each held by two standoffs at diagonal corners, with the silicone fingertips behind them" />
+</p>
+
+The two wrist-stereo rows above are legible in this photograph. The cameras are two InnoMaker
+U20CAM-1080P boards (1080P USB 2.0 UVC). That the lenses are wide is visible. That each camera
+board is held by only two standoffs at diagonal corners is also visible -- **M2.6 hex standoff spacers,
+self-tapped straight into the printed part** -- and that is the most likely source of the constant
+offset riding on the disparity. Neither the registers nor the feature matching said that much.
 
 ## The A/B latency work
 

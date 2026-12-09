@@ -12,225 +12,321 @@ MONOGOKORO's mission:
 > **Give AI a body,\
 > until a mind sprouts in things.**
 
-A fork of [LeRobot](https://github.com/huggingface/lerobot) that gives the SO-101 two of the motor
-layers that sit _underneath_ a policy: a **spinal reflex** whose joints and gripper yield to contact
-instead of driving through it, and a **cerebellum** that learns, online, to cancel a load before the
-reflex has to feel it. ACT sees the resulting forces and commands how hard to resist them. A third
-layer sits below both and is not software at all -- a compliant fingertip, which answers contact
-sooner than any loop here could be scheduled to.
+## What this is
 
-Synced with upstream through [`d36d404b`](https://github.com/huggingface/lerobot/commit/d36d404b)
-(2026-08-31, on the 0.6.2 line). Everything upstream still works unchanged -- this adds a robot, a real-time
-controller, an online-learning feedforward layer, and two extra dimensions of what ACT reasons
-about. No policy architecture is modified.
+A fork of [LeRobot](https://github.com/huggingface/lerobot). On the SO-101, a 3D-printed arm, it uses
+policies such as ACT and SmolVLA **unmodified** and adds layers **underneath** them.
 
-## Why
+A stock SO-101 writes a target position to each servo, and the controller inside the servo keeps
+pushing toward it. Blocked by an object, it does not let up, so the potato chip breaks. Animals do not
+do this job with the brain. A spinal reflex yields like a spring, and the cerebellum cancels the load
+before it shows. Layers that copy those two sit here on one laptop.
 
-Almost everything called _Physical AI_ is a story about the cortex. The layer that actually touches
-physics -- the one that answers contact in real time -- has been left empty.
+|                                | Biology        | Here                                                   | Rate   |
+| ------------------------------ | -------------- | ------------------------------------------------------ | ------ |
+| Answers contact with no loop   | muscle, tissue | silicone finger cots plus natural-rubber finger cots   | --     |
+| Yields when it hits something  | spinal reflex  | a Rust daemon, realtime thread                         | 400 Hz |
+| Cancels the load ahead of time | cerebellum     | Vulkan on the iGPU, learning online from its own error | 200 Hz |
+| Looks, and decides what to do  | cerebrum       | a policy such as ACT (unmodified)                      | ~30 Hz |
 
-The goal is to build the layers below the policy out of hardware anyone can buy and software anyone
-can read. Not a lab rig: 3D-printed arms, hobby servos, a laptop, a mainline kernel, and the
-integrated GPU that was already in it.
+Besides positions, the policy also outputs a stiffness (K) and a damping (D) per joint. How it is built,
+why each layer sits where it does, and what was measured and what turned out wrong are in
+[README_DETAILS_EN.md](README_DETAILS_EN.md).
 
-Stock SO-101 control writes `Goal_Position` and lets the servo's internal PID drive there. That
-controller has no notion of contact: blocked by an object, it keeps increasing effort toward a
-position it will never reach. A potato chip snaps before the arm can be said to have felt it. And
-the policy has no vocabulary for the difference between _press firmly_ and _hold gently_ --
-`Goal_Position` is the only thing it can say.
+## Up to a moving arm
 
-Biology does not solve this in the brain. The stretch reflex is a spring-damper closed in the
-spinal cord, and descending commands do not specify force -- they set an equilibrium position and,
-via gamma motor neurons, the _gain_ of that reflex.
+From here, an assembled SO-101 goes through teleoperation → recording → training → running the trained
+policy.
 
-A reflex alone is not enough, and its shortfall is exactly measurable. It can only answer an error
-that has already happened, so a joint carrying a standing load sits `holding_duty / K` below its
-target forever, and the only way a feedback law can shrink that droop is to raise `K` -- to hand
-back the compliance it was there to provide. Cancelling the load _before_ the error appears is a
-different job, and biology gives it to a different structure.
+**This procedure has been run end to end on one machine only** (ThinkPad X1 Carbon Gen 13: Core Ultra 7
+258V, Arc 140V iGPU, Ubuntu 26.04, 7.4 V supply; 2026-09 to 12). Whether it goes through on any other
+machine has not been measured. If you get stuck, please write which step and what it printed in an
+[issue](https://github.com/s-tory/monogokoro/issues).
 
-So there are four layers here, and each is where it is for a reason:
+Every command assumes a terminal at the top of the repository with `conda activate monogokoro` done
+(the environment is made in step 1).
 
-|                                         | biology                    | here                                                   | rate   |
-| --------------------------------------- | -------------------------- | ------------------------------------------------------ | ------ |
-| answers contact with no loop at all     | preflex: muscle and tissue | three silicone finger caps per jaw, under a rubber cot | --     |
-| fast local loop, brain not involved     | stretch reflex             | Rust daemon, `SCHED_FIFO`, isolated core               | 400 Hz |
-| prediction, learned from its own errors | cerebellum                 | Vulkan compute on the iGPU, own thread                 | 200 Hz |
-| slow loop through perception            | visual feedback            | ACT                                                    | ~30 Hz |
+### 0. What you need
 
-The ~13x separation between the reflex and ACT is roughly the one biology runs at, and it is the
-reason the control law does not live in Python. The cerebellum sits between them and, like its
-namesake, _outside_ the reflex arc -- it corrects the loop without ever being inside it.
+- **An SO-101 leader and follower.** Assembly is on upstream's [SO-101 page](https://huggingface.co/docs/lerobot/so101).
+  The 5 V/7.4 V servo variant. The 12 V variant has not been tried here.
+- **A supply: regulated 5 V, 6 A or more, 5.5x2.1 mm centre-positive plug.** On the bundled 5 V 4 A
+  adapter, this fork's defaults drop the servo rail for 833 ms and the arm sags (once every 329 s,
+  2026-09-14). With a 6.2 A adapter (`LTE36ES-S1-301`) swapped in, the same conditions gave none in
+  233 s. It is a plug change.
+  - **The default stiffness (K) was chosen at 7.4 V.** The command to the servos is a fraction of the
+    supply voltage, so at 5 V the same K gives about 2/3 of the force (derived). How it feels at 5 V has
+    not been checked. If it feels soft, that is why.
+  - For 7.4 V → [A 7.4 V supply, built](README_DETAILS_EN.md#a-74-v-supply-built). Needs a soldering
+    iron.
+- **A Linux PC whose GPU driver is inside the Linux kernel (in-tree): in principle Intel or AMD.** Once
+  step 7 swaps in a realtime (PREEMPT_RT) kernel, a driver plugged in from outside the kernel (NVIDIA's,
+  via DKMS) will not load. On this machine it did not. Intel (`xe`) went through. AMD (`amdgpu`) is
+  in-tree and should go through, but has not been tried here. The cerebellum runs on this GPU.
+- **Cameras.** Any number, any kind. This machine has two USB cameras on the wrist (InnoMaker
+  U20CAM-1080P, 640x360). With two or more, address them by `by-path`, not by index
+  ([AGENT_GUIDE §4.5](AGENT_GUIDE.md#4-so-101-end-to-end-cheat-sheet)).
+- **Soft fingertips** (optional). On both gripper jaws, a 2 mm silicone finger cot with a natural-rubber
+  finger cot over it. The default stiffness was chosen with these on. Silicone alone split in two weeks
+  ([details](README_DETAILS_EN.md#the-silicone-fingertips-split-after-two-weeks)).
 
-The pontine relay has no row in that table, because it is not a rung on this ladder -- it is a
-path. It carries context down from the top of the stack to the cerebellum's mossy fibres, closes no
-loop of its own, and therefore has no rate. What it carries, and what it deliberately does not, is
-[section 5](README_DETAILS_EN.md#5-a-pontine-relay-so-the-cerebellum-can-be-told-what-it-is-holding).
+### 1. Make the Python environment
 
-The top row is the cheapest thing in this repository and possibly the most load-bearing. Contact
-transients are faster than any loop on the list: a fingertip meeting an object produces its force
-spike well inside the reflex's 2.5 ms tick, so whatever answers it _first_ cannot be a controller at
-all. Biology's answer is the **preflex** -- the intrinsic mechanical response of muscle and tissue,
-at zero latency, before any reflex arc has been traversed. Here it is three silicone finger caps
-stacked on each jaw -- the thick anti-chapping kind, ~2 mm wall (ours are Rimikuru finger
-supporters), not the thin office cots sold for counting paper -- and it is why a soft-fingered
-animal can be careless with a fragile object in a way a hard-fingered gripper cannot. A **natural-rubber finger cot** with a dotted grip surface now goes
-over the top of it -- why, and how to fit it, is in
-[the silicone fingertips split after two weeks](README_DETAILS_EN.md#the-silicone-fingertips-split-after-two-weeks).
+On an Intel GPU, follow [`SETUP_XPU.md`](SETUP_XPU.md). It makes the conda environment `monogokoro`.
+On any other GPU, [AGENT_GUIDE §4.1](AGENT_GUIDE.md#4-so-101-end-to-end-cheat-sheet). Either way you
+need the `feetech` extra (the servo SDK).
 
-<p align="center">
-  <img src="media/readme/gripper_chip_20260918.jpg" width="520"
-       alt="The SO-101 gripper, orange natural-rubber finger cots with a dotted grip surface pulled over each jaw, holding one potato chip upright between them above a glass plate of chips, a Pringles can standing out of focus at the left" />
-</p>
+**You are through when:** step 6 of `SETUP_XPU.md` prints `True`, and `lerobot-find-port` starts.
 
-It also gives the gripper a finer sense of touch, which is less obvious. Grip force was always
-readable -- after contact the commanded position keeps advancing while the achieved one stops, and
-`pwm = K * err` follows the squeeze. What a compliant fingertip changes is the _scale_: the same
-range of force now spreads across far more encoder counts, which is exactly why a load cell has a
-flexure, to turn force into a displacement large enough to measure. The signal was already there;
-the padding gives it a finer ruler. By how much, on this arm, is not measured yet -- and the
-candidate that could eat the whole effect is the static friction described under [Known limitations](#known-limitations).
+### 2. Find the ports, number the motors, calibrate
 
-None of these four layers is a new idea. Impedance control is Hogan, 1985. A granule expansion read
-out linearly and taught by a climbing fibre is Marr, Albus and Ito -- and Albus built a controller
-out of it in 1975. Compliance in series with a sensor, so that force becomes a displacement big
-enough to measure, is what a series elastic actuator has been since 1995. Bilateral teleoperation
-driven by position error is older than any of them.
+**Do this step before the daemon.** The daemon owns the follower's serial port, so nothing can
+calibrate while it runs. For any later calibration, `sudo systemctl stop so101-impedance` first.
 
-What is new is where they run. Each arrived attached to hardware a person could not simply buy: a
-torque-controlled arm, a dSPACE box or a DSP card to close the fast loop, something substantial to
-do the learning on. All four now fit on a laptop -- the adaptive layer on the integrated GPU that
-came with it, the real-time loop on a mainline kernel, since PREEMPT_RT was merged upstream in 2024
-and has only been ordinary for about two years.
+1. Find each arm's port: `lerobot-find-port`. Then note the same adapter's `by-id` name from
+   `ls -l /dev/serial/by-id/` and use that from here on. `/dev/ttyACM0` and `1` swap with plug order
+   (they swapped on this machine on 2026-09-25).
+2. Number the motors (once per arm; the same procedure as upstream, which asks you to connect one motor
+   at a time):
 
-So the contribution here is not a mechanism. It is the port, and the numbers that come with it: what
-a Marr-Albus layer actually costs on an Arc 140V, why it cannot go inside the control tick, what a
-hobby servo bus will do at 400 Hz. None of those could be looked up. They are why the section below
-on what was measured is as long as it is.
+   ```bash
+   lerobot-setup-motors --robot.type=so101_follower --robot.port=<follower port>
+   lerobot-setup-motors --teleop.type=so101_leader --teleop.port=<leader port>
+   ```
 
-## What this fork adds
+3. Calibrate. **Calibrate the follower as the plain `so101_follower` too** (this fork's robot type has no
+   calibration of its own yet). Put the joints in the middle of their range, press ENTER, then move every
+   joint from end to end. Turn `wrist_roll` both ways until it stops (a full turn if it never does). Keep
+   the same `--robot.id` from here on:
 
-```
-   operator's hand                                                        camera
-        │  ▲                                                                 │
-   ┌────┴──┴────┐                                                            │
-   │ SO-101     │  gripper: force feedback ──┐                               │
-   │ leader     │  5 joints: backdriven      │                               ▼
-   └────────────┘                            │                    ┌──────────────────┐
-        │ pos                                │                    │ ACT              │
-        ▼                                    │                    │                  │
-   ╔═══════════════════════════════════════╗ │                    │ in:  images      │
-   ║ Rust RT daemon  ·  400 Hz             ║◄┘   shared memory    │      pos    ×6   │
-   ║ SCHED_FIFO, isolated core             ║◄──── seqlock ───────►│      current×6   │
-   ║  pwm = K·Δx + D·Δv + ff   (6 motors)  ║                      │                  │
-   ║  owns both serial buses               ║                      │ out: pos ×6 ┐    │
-   ╚═══════════════════════════════════════╝                      │      K   ×6 ├ ×N │
-     │ PWM   ▲ pos, current    │ state  ▲ ff                      │      D   ×6 ┘    │
-     ▼       │                 ▼        │                         └──────────────────┘
-   ┌───────────┐          ╔═════════════════════════╗
-   │ SO-101    │          ║ cerebellum · 200 Hz     ║
-   │ follower  │          ║ Vulkan on the Intel iGPU║
-   │ 6×STS3215 │          ║ 16384 granule → 6 PC    ║
-   └───────────┘          ║ three-factor Hebbian    ║
-                          ╚═════════════════════════╝
-```
+   ```bash
+   lerobot-calibrate --robot.type=so101_follower --robot.port=<follower port> --robot.id=my_follower
+   lerobot-calibrate --teleop.type=so101_leader --teleop.port=<leader port> --teleop.id=my_leader
+   ```
 
-**Each layer is written up in [README_DETAILS_EN.md](README_DETAILS_EN.md)** — how it is built, why, and what did not work.
+4. Copy the follower's calibration file to where this fork's robot type looks for it:
 
-## Quick start
+   ```bash
+   C=~/.cache/huggingface/lerobot/calibration/robots
+   mkdir -p $C/so101_impedance_follower
+   cp $C/so_follower/my_follower.json $C/so101_impedance_follower/my_follower.json
+   ```
+
+**You are through when:** `$C/so101_impedance_follower/my_follower.json` exists. If you forget, step 6
+stops on connect and prints these same commands.
+
+### 3. Build the daemon
+
+The reflex and the cerebellum are a Rust daemon, not Python, and build separately. You need Rust
+(`cargo`), the shader compiler `glslc`, and a Vulkan driver. On Ubuntu:
 
 ```bash
-# 1. Build, and install the daemon as a systemd unit, once. The unit grants
-#    realtime itself, so a rebuild no longer loses it (setcap did).
-#    Edit User= and the paths in so101-impedance.service for your machine first.
-cd rust/so101_impedance_ctrl && cargo build --release
-sudo install -m 0644 so101-impedance.service /etc/systemd/system/ && sudo systemctl daemon-reload
+sudo apt install glslc mesa-vulkan-drivers
+sudo usermod -aG dialout $USER        # permission to open the serial port; log in again after this
+cd rust/so101_impedance_ctrl && cargo build --release && cd -
+```
 
-# 2. Start the daemon. It must be running before any Python attaches.
-#    It never starts at boot -- start it when you are there to watch the arm.
+**You are through when:** `rust/so101_impedance_ctrl/target/release/so101_impedance_ctrl` exists.
+
+### 4. Fit the systemd unit to your machine and install it
+
+The daemon runs as a systemd unit. The unit grants the realtime privilege itself, so a rebuild cannot
+lose it. [`so101-impedance.service`](rust/so101_impedance_ctrl/so101-impedance.service) **holds this
+machine's values and will not run as it is.** Copy it and edit the copy:
+
+```bash
+cp rust/so101_impedance_ctrl/so101-impedance.service /tmp/so101-impedance.service
+```
+
+What to change:
+
+| What                               | Where                                                      | To                                                                      |
+| ---------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------- |
+| User                               | `User=`                                                    | your user name                                                          |
+| Where the repository is            | every `/home/s-tory/git/monogokoro`                        | where you cloned it                                                     |
+| The follower's port                | `--port` (twice: `ExecStart=` and `ExecStopPost=`)         | the `/dev/serial/by-id/...` noted in step 2                             |
+| Stop when the adapter is unplugged | `BindsTo=` and `After=`                                    | the output of `systemd-escape -p --suffix=device /dev/serial/by-id/...` |
+| Where the cerebellum's weights go  | the paths in `--cerebellum-weights` and `EnvironmentFile=` | your home; create the directory first (`mkdir -p ~/.local/share/so101`) |
+
+What can stay, and why:
+
+- `--cpu-core 3` and `--cerebellum-cpu-core 1`: they only name CPU cores. Until step 7 isolates one, they
+  are just where the threads are pinned. Change them on a PC with fewer than four cores.
+- `--joint-pwm-max ...,40`: the cap on the gripper's closing force. A **trial value**, from a search for
+  one that does not break chips.
+- `SO101_SUPERPOSE_ARGS`: smooths sudden jumps in the target. The thresholds came from **48
+  demonstrations on this machine**, so another arm needs them taken again (how: the unit's comments).
+  To turn it off, write an empty `SO101_SUPERPOSE_ARGS=` in the `EnvironmentFile=` file.
+
+Install:
+
+```bash
+sudo install -m 0644 /tmp/so101-impedance.service /etc/systemd/system/
+sudo systemctl daemon-reload
+```
+
+It does not start at boot, on purpose.
+
+### 5. Start it and check it by hand
+
+**Start it only while you can see the arm.** Stopping it makes every joint go limp and the arm drops, so
+fold the arm or hold it before you stop it.
+
+```bash
 sudo systemctl start so101-impedance
-journalctl -u so101-impedance -f   # "acquired SCHED_FIFO priority 99" means it got realtime
+journalctl -u so101-impedance -f
+```
 
-# 3. Confirm telemetry, with the arm torque-limp and safe to move by hand.
+**You are through when** the log shows:
+
+- `control loop: pinned to CPU core 3`
+- `cerebellum running on ...`: the cerebellum is on the GPU. If `cerebellum unavailable` shows instead, it
+  is running on the reflex alone. Left that way, the wrist (`wrist_flex`) stays wherever it is pushed up
+  (the default K=1.3 was chosen with the cerebellum on, 2026-09-17). Fix that, or raise wrist_flex to 2.0
+  in `default_k` in `config_so101_impedance_follower.py`.
+- A WARN `control loop: failed to set SCHED_FIFO ...` is fine until step 7.
+
+In another terminal, watch the telemetry:
+
+```bash
 python examples/check_so101_impedance.py --shm-name so101_impedance
 ```
 
-Step 3 is the first thing that needs the Python environment; building it is
-[`SETUP_XPU.md`](SETUP_XPU.md). The daemon in steps 1-2 is Rust and runs without it.
+This mode writes nothing, so the arm stays limp. Move the joints one at a time by hand and check that the
+positions in the table follow and the comms errors do not grow. Ctrl-C to stop.
 
-Then teleoperate or record with `--robot.type=so101_impedance_follower`; both fill in per-joint K/D
-from the robot's config automatically. **Those defaults were chosen, blind, on the 7.4 V supply**
-(7.0-7.1 V as the servos read it). Duty is a fraction of the supply, so at 5 V the same K pushes
-about two thirds as hard, and the feel and the hold should both change; nobody has re-chosen them
-at 5 V.
+### 6. Teleoperation
 
-The cerebellum is on by default (it is in the unit's `ExecStart=`). It needs `glslc` to build, a
-Vulkan ICD to run, and a housekeeping core that is **not** `--cpu-core` (core 1 in the unit). Create
-`~/.local/share/so101/` for its weights yourself. **The shipped gains assume it is running**:
-wrist_flex's K=1.3 was chosen blind with the cerebellum on, and with it off a wrist pushed upward
-stays there (measured 2026-09-17). To run without it, delete the `--cerebellum-*` lines from the
-unit and raise wrist_flex's K to 2.0.
+Move the leader by hand and the follower follows. The leader is a torque-off position sensor; no force
+comes back to it.
 
-- Setting up the isolated core: [`rust/so101_impedance_ctrl/PREEMPT_RT.md`](rust/so101_impedance_ctrl/PREEMPT_RT.md)
-- Tuning gains, cerebellum bring-up, protocol notes: [`rust/so101_impedance_ctrl/README.md`](rust/so101_impedance_ctrl/README.md)
-- General LeRobot usage (recording, training, eval): [`AGENT_GUIDE.md`](AGENT_GUIDE.md)
+```bash
+lerobot-teleoperate \
+  --robot.type=so101_impedance_follower --robot.shm_name=so101_impedance --robot.id=my_follower \
+  --teleop.type=so101_leader --teleop.port=<leader by-id> --teleop.id=my_leader \
+  --robot.cameras="{ wrist_left: {type: opencv, index_or_path: <camera by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
+  --display_data=true
+```
 
-## Measured, not assumed
+**You are through when:** right after start the follower moves **slowly** toward the leader's pose (at
+most 10° a second, so a few seconds if they are far apart), then follows it. Push it and it yields; let go
+and it returns. Without a camera, delete the `--robot.cameras` line.
 
-Development is on a ThinkPad X1 Carbon Gen 13 -- Core Ultra 7 258V (Lunar Lake), Arc 140V iGPU.
-Several numbers here were settled on that hardware after their documented or intuitive values turned
-out to be wrong. They are specific to it and worth re-measuring on another machine:
+### 7. Realtime kernel (can wait)
 
-| what                  | value                                        | how it was settled                                                                                                                                                                                                           |
-| --------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PWM sign bit          | **10**                                       | bit 11 (per upstream's docstring) does not reverse the joint -- it is consumed as extra magnitude                                                                                                                            |
-| `--invert-pwm`        | **true**                                     | with the right sign bit, positive duty still lowers the encoder                                                                                                                                                              |
-| per-joint K           | **3/8/3/1.3/1/1**                            | chosen blind by hand on the 7.4 V supply with the cerebellum on. The old route -- read the PWM held at K=1 as each joint's gravity+friction duty -- was dropped: a joint at rest cannot tell balance from static friction    |
-| per-joint D           | ≈ K/40                                       | bounded from above by the velocity quantisation noise floor, not by stability                                                                                                                                                |
-| wrist stereo baseline | **55 mm**                                    | estimated 57.8 mm from disparity, measured 55 mm with a ruler. The 5% gap is a constant rotation offset riding on the disparity (+39 px), matching the +42 px measured independently in the vertical direction               |
-| recording resolution  | **640x360**                                  | this camera's 4:3 modes do not add height, they crop 25% off the width. At 640x480 the stereo overlap falls from 58% to 43%, and it costs 25% more pixels than 640x360. ACT does not resize, so pixel count is training cost |
-| iGPU compute queues   | **1**                                        | one queue family, one queue, shared with graphics -- a compute submission cannot be scheduled around the compositor, and no CPU isolation changes that                                                                       |
-| cerebellum step       | 307 µs mean idle, **2969 µs max under load** | one step can outlast an entire 2.5 ms control period; the max barely moves with layer size, so it is submission jitter rather than compute                                                                                   |
-| ACT forward pass      | **30 ms** (bf16), 44 ms (fp32)               | on the iGPU, two 480x640 cameras; 16 ms with one, so vision dominates. `n_action_steps` defaults to 100, so a 30 Hz robot infers once every 3.3 s -- 0.9% duty. `examples/load_igpu_with_act.py`                             |
+Everything so far runs without realtime. The daemon cannot take its priority and logs a warning, that is
+all. But every measurement and recording on this machine was made on a realtime kernel. How the feel or
+the recordings change without it has not been measured. So putting it in before recording is
+recommended.
 
-The full A/B measurements are in [README_DETAILS_EN.md](README_DETAILS_EN.md).
+The procedure is [`PREEMPT_RT.md`](rust/so101_impedance_ctrl/PREEMPT_RT.md): install a realtime kernel
+and isolate one CPU core with boot parameters. **With only `isolcpus`, `nohz_full` and `rcu_nocbs`, this
+machine froze about 6 s into boot** (on core 2). The procedure has the form that also moves device
+interrupts off the core. As step 0 says, a GPU whose driver is not in-tree cannot be used on this kernel.
 
-<p align="center">
-  <img src="media/readme/wrist_stereo.jpg" width="420"
-       alt="Two U20CAM-1080P camera boards on a printed bracket at the SO-101 wrist, each held by two standoffs at diagonal corners, with the silicone fingertips behind them" />
-</p>
+**You are through when:** the daemon's log shows `control loop: acquired SCHED_FIFO priority 99`.
 
-The two wrist-stereo rows above are legible in this photograph. The cameras are two InnoMaker
-U20CAM-1080P boards (1080P USB 2.0 UVC). That the lenses are wide is visible. That each camera
-board is held by only two standoffs at diagonal corners is also visible -- **M2.6 hex standoff spacers,
-self-tapped straight into the printed part** -- and that is the most likely source of the constant
-offset riding on the disparity. Neither the registers nor the feature matching said that much.
+### 8. Record
+
+```bash
+lerobot-record \
+  --robot.type=so101_impedance_follower --robot.shm_name=so101_impedance --robot.id=my_follower \
+  --teleop.type=so101_leader --teleop.port=<leader by-id> --teleop.id=my_leader \
+  --robot.cameras="{ wrist_left: {type: opencv, index_or_path: <camera by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
+  --dataset.repo_id=<name>/my_task --dataset.single_task="<the task in one sentence>" \
+  --dataset.num_episodes=50 --dataset.episode_time_s=120 --dataset.reset_time_s=15 \
+  --dataset.push_to_hub=false --display_data=true
+```
+
+- End each episode with a key that says how it went: `g` = it worked, `b` = close, but you brought it
+  back, `x` = you gave up, `n` or → = ordinary. `r` or ← = redo, `q` or Esc = finish. What they mean and
+  why: [AGENT_GUIDE §5.5](AGENT_GUIDE.md#55-end-every-episode-on-a-key-that-says-how-it-went).
+- **The saved name gets a date and time**: `~/.cache/huggingface/lerobot/<name>/my_task_20260925_103910`.
+  Training uses that stamped name.
+- How many and how to collect them: [AGENT_GUIDE §5](AGENT_GUIDE.md#5-data-collection-tips-beginner--reliable-policy).
+  This machine recorded 50 episodes of picking one chip and placing it on a plate, 28.6 minutes in all
+  (2026-09-25).
+
+Besides joint positions, the recorded columns carry current, the command to the servos, the
+cerebellum's share and the supply voltage (26 state columns), and a K and a D per joint (20 action
+columns). The K and D in a teleoperated recording are the configured defaults
+([why, and what that limits](README_DETAILS_EN.md#demonstrations-do-not-label-the-layers-below)).
+
+### 9. Train
+
+**Stop the daemon** while training on the iGPU (`sudo systemctl stop so101-impedance`). The cerebellum
+and the training contend for the GPU's single queue.
+
+```bash
+lerobot-train \
+  --dataset.repo_id=<name>/my_task_<date-time> \
+  --policy.type=act --policy.device=xpu --policy.push_to_hub=false \
+  --batch_size=8 --steps=<5 epochs' worth> --save_freq=<1 epoch's worth> \
+  --output_dir=outputs/train/act_my_task
+```
+
+`xpu` means an Intel GPU. Training on an AMD GPU has not been done here.
+
+- **Count the steps.** One epoch = total frames ÷ batch. Total frames is `total_frames` in the dataset's
+  `meta/info.json`. This machine's 50 episodes were 51564 frames; dropping the 2 tagged `x` with
+  `--dataset.drop_salience='["x"]'` left 50146, so one epoch at batch 8 was 6269 steps and five were 31345. How many epochs: [AGENT_GUIDE §7](AGENT_GUIDE.md#7-how-long-should-i-train).
+- **How long:** 1.56 s a step on this machine's iGPU (batch 8, measured over 200 steps, 2026-09-25).
+  31345 steps is about 13.6 hours (multiplied).
+- **iGPU memory:** ACT at batch 8 takes about 3 GiB (`0.29·B + 0.6 GiB`, two cameras at 640x360,
+  2026-09-07). For a larger policy on an iGPU, a training OOM takes the desktop with it. How to prevent
+  that: the OOM section of [`SETUP_XPU.md`](SETUP_XPU.md).
+
+**You are through when:** `outputs/train/act_my_task/checkpoints/` gains a checkpoint each epoch.
+
+### 10. Run the trained policy
+
+Start the daemon again, then:
+
+```bash
+lerobot-rollout --strategy.type=episodic \
+  --robot.type=so101_impedance_follower --robot.shm_name=so101_impedance --robot.id=my_follower \
+  --robot.cameras="{ wrist_left: {type: opencv, index_or_path: <camera by-path>, width: 640, height: 360, fps: 30, fourcc: MJPG}}" \
+  --policy.path=outputs/train/act_my_task/checkpoints/<step>/pretrained_model \
+  --dataset.repo_id=<name>/rollout_my_task --dataset.single_task="<the same sentence as training>" \
+  --dataset.num_episodes=5 --dataset.episode_time_s=120 --dataset.reset_time_s=20 \
+  --dataset.push_to_hub=false --display_data=true
+```
+
+- Use the same camera names and settings as when recording. The policy receives images under those names.
+- The dataset name starts with `rollout_` (`eval_` is refused).
+- **Start it from a terminal with a keyboard.** The same keys as recording (g/b/x/→) judge each episode,
+  and those judgements are the score.
+
+**Results on this machine:** the same ACT checkpoint (5 epochs) carried the chip to the plate in 3 of 5
+episodes on 2026-09-28, and failed all 4 on 2026-12-09. What differed has not been separated yet. The main
+failure on 2026-09-28 was breaking the chip.
 
 ## Known limitations
 
+The bodies are in [README_DETAILS_EN.md](README_DETAILS_EN.md#known-limitations).
+
 - [The pontine context is unverified on hardware](README_DETAILS_EN.md#the-pontine-context-is-unverified-on-hardware)
-- [The cerebellum droop numbers were retaken](README_DETAILS_EN.md#the-cerebellum-droop-numbers-were-retaken) -- the 2026-08-28 numbers are withdrawn.
-- [The feedforward decayed instead of settling](README_DETAILS_EN.md#the-feedforward-decayed-instead-of-settling) -- fixed, the fix unmeasured.
-- [The silicone fingertips split after two weeks](README_DETAILS_EN.md#the-silicone-fingertips-split-after-two-weeks) -- whether the rubber lasts is unmeasured.
+- [The cerebellum droop numbers were retaken](README_DETAILS_EN.md#the-cerebellum-droop-numbers-were-retaken)
+- [The feedforward decayed instead of settling](README_DETAILS_EN.md#the-feedforward-decayed-instead-of-settling)
+- [The silicone fingertips split after two weeks](README_DETAILS_EN.md#the-silicone-fingertips-split-after-two-weeks)
 - [Touch has no where and no slip](README_DETAILS_EN.md#touch-has-no-where-and-no-slip)
-- [The mossy fibres bound what can be learned](README_DETAILS_EN.md#the-mossy-fibres-bound-what-can-be-learned) -- the camera-derived features are missing.
+- [The mossy fibres bound what can be learned](README_DETAILS_EN.md#the-mossy-fibres-bound-what-can-be-learned)
 - [Demonstrations do not label the layers below](README_DETAILS_EN.md#demonstrations-do-not-label-the-layers-below)
-- **Open-loop PWM** -- the STS3215 has no host-streamable torque register. Noisier than true torque control, and a hardware constraint rather than a choice.
-- [The bundled supply collapses at the defaults](README_DETAILS_EN.md#the-bundled-supply-collapses-at-the-defaults) -- one 833 ms collapse every 329 s. **Swapping in an off-the-shelf 5 V 6 A brick clears it at the defaults** (a plug change, measured).
+- [The bundled supply collapses at the defaults](README_DETAILS_EN.md#the-bundled-supply-collapses-at-the-defaults)
 - [The comms errors were the supply](README_DETAILS_EN.md#the-comms-errors-were-the-supply)
 - [A better supply did not remove every collapse](README_DETAILS_EN.md#a-better-supply-did-not-remove-every-collapse)
-- [The single-tick bit0 survived the 5 V swap and went at 7.4 V](README_DETAILS_EN.md#the-single-tick-bit0-survived-the-5-v-swap-and-went-at-74-v) -- limp, none in 603 s.
-- [A 7.4 V supply, built](README_DETAILS_EN.md#a-74-v-supply-built) -- for more margin still. Needs a soldering iron.
-- **The daemon is not part of the Python build.** It is a separate Cargo project, deployed by hand.
+- [The single-tick bit0 survived the 5 V swap and went at 7.4 V](README_DETAILS_EN.md#the-single-tick-bit0-survived-the-5-v-swap-and-went-at-74-v)
 - [Interactive calibration is not implemented](README_DETAILS_EN.md#interactive-calibration-is-not-implemented)
-- [An iGPU training OOM takes the desktop down](README_DETAILS_EN.md#an-igpu-training-oom-takes-the-desktop-down) -- a cgroup does not prevent it.
+- [An iGPU training OOM takes the desktop down](README_DETAILS_EN.md#an-igpu-training-oom-takes-the-desktop-down)
+- The command to the servos is a PWM duty, not a force. The STS3215 has no torque command the host can
+  stream.
 
 ## Upstream
 
-Everything not listed above is upstream LeRobot, unmodified, including all other robots, policies,
-datasets and scripts. Upstream documentation applies directly:
-
-- [Documentation](https://huggingface.co/docs/lerobot) · [Hub](https://huggingface.co/lerobot) · [Discord](https://discord.gg/q8Dzzpym3f)
+Everything not written about here is upstream LeRobot as it is. Other robots, policies, datasets and
+scripts work too, and upstream's [documentation](https://huggingface.co/docs/lerobot) applies directly.
+How to use LeRobot in general (choosing a policy, how long to train, evaluating in simulation) is in
+[`AGENT_GUIDE.md`](AGENT_GUIDE.md).
 
 ```bibtex
 @misc{cadene2024lerobot,
@@ -241,4 +337,4 @@ datasets and scripts. Upstream documentation applies directly:
 }
 ```
 
-Apache 2.0, as upstream. See [LICENSE](LICENSE).
+Apache 2.0, like upstream. See [LICENSE](LICENSE).

@@ -56,8 +56,12 @@ minimum Intel runtime is in place without apt.
 ## 4. Install lerobot — note that this brings the CUDA torch
 
 ```bash
-conda run -n monogokoro pip install -e .
+conda run -n monogokoro pip install -e ".[feetech]"
 ```
+
+`[feetech]` is the SO-101's servo SDK. Without it the core installs, and `lerobot-setup-motors`
+and `lerobot-calibrate` stop as soon as they open the motor bus, asking for this extra. This page said `pip install -e .` until
+2026-12-09; the rig's own environment had the SDK from an earlier install, so nothing here caught it.
 
 This resolves every dependency. But **the `torch` on PyPI is the CUDA build**, so `torch.xpu`
 does not work yet. Step 5 replaces it.
