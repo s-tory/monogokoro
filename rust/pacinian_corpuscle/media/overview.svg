@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 488" role="img" aria-label="パチニ小体はマイコンの中で完結し、脊髄にはイベントだけ渡す" font-family="sans-serif" font-size="13">
+<style>
+.ink{fill:#1f1f1f}.quiet{fill:#666}.edge{stroke:#999;fill:none;stroke-width:1.25}.head{fill:#999}.main{stroke:#2f6fd6;stroke-width:2;fill:#2f6fd6;fill-opacity:.12}
+@media (prefers-color-scheme: dark){.ink{fill:#e6e6e6}.quiet{fill:#aaa}.edge{stroke:#888}.head{fill:#888}.main{stroke:#5b93f0;fill:#5b93f0}}
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+<text class="ink" x="24" y="32" font-size="15" font-weight="600">パチニ小体はマイコンの中で完結し、脊髄にはイベントだけ渡す</text>
+<g class="edge" marker-end="url(#a)">
+<path d="M240 128V168"/><path d="M520 128V168"/><path d="M380 240V280"/><path d="M290 316H234"/><path d="M470 304H526"/><path d="M526 328H470"/><path d="M380 352V392"/>
+</g>
+<g class="edge" stroke-dasharray="4 4" marker-end="url(#a)"><path d="M290 428H20V92H120"/><path d="M470 428H740V92H640"/></g>
+<g class="edge">
+<rect x="120" y="56" width="240" height="72" rx="8"/><rect x="400" y="56" width="240" height="72" rx="8"/>
+<rect x="40" y="280" width="194" height="72" rx="8"/><rect x="290" y="280" width="180" height="72" rx="8"/><rect x="526" y="280" width="194" height="72" rx="8"/><rect x="290" y="392" width="180" height="72" rx="8"/>
+</g>
+<rect class="main" x="120" y="168" width="520" height="72" rx="8"/>
+<g class="quiet" font-size="11.5">
+<text x="28" y="262">ギア音・振動</text><text x="248" y="152">I2S 左ch</text><text x="528" y="152">I2S 右ch</text><text x="388" y="264">USB・1msごとのパケット</text><text x="388" y="376">K・目標角</text>
+</g>
+<g class="ink" font-weight="600" text-anchor="middle">
+<text x="240" y="80">検出マイク M1</text><text x="520" y="80">参照マイク M2</text><text x="380" y="192">XIAO ESP32-C3（受容器・Rust・固定小数点）</text>
+<text x="137" y="304">海馬（データセット）</text><text x="380" y="304">脊髄デーモン</text><text x="623" y="304">橋核・小脳（200Hz）</text><text x="380" y="416">グリッパーサーボ</text>
+</g>
+<g class="ink" font-size="11.5" text-anchor="middle"><text x="380" y="208">16kHz受信 → ノイズキャンセル e = M1 − g·M2</text><text x="380" y="224">→ 3帯域に分割 → 1msの包絡線 → 速順応で滑りイベント</text></g>
+<g class="quiet" font-size="11.5" text-anchor="middle">
+<text x="240" y="96">指先・脂肪層の骨寄り</text><text x="240" y="112">滑り＋サーボ音を拾う</text>
+<text x="520" y="96">根元・サーボ寄りの骨</text><text x="520" y="112">サーボ音だけを拾う</text>
+<text x="137" y="320">3帯域のエネルギーと</text><text x="137" y="336">滑りフラグを記録</text>
+<text x="380" y="320">Rust・400Hz</text><text x="380" y="336">滑ったらKを一段上げる</text>
+<text x="623" y="320">「滑った」1bitを受け</text><text x="623" y="336">先回りでKを上げる</text>
+<text x="380" y="432">STS3215</text><text x="380" y="448">Kの上限で止める</text>
+</g>
+</svg>

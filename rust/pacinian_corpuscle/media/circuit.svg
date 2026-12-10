@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 332" role="img" aria-label="2枚のICS-43434基板が1本のI2Sバスを共有し、SELで左右に分かれる" font-family="sans-serif" font-size="13">
+<style>
+.ink{fill:#1f1f1f}.quiet{fill:#666}.edge{stroke:#999;fill:none;stroke-width:1.25}.dot{fill:#999}.acc{stroke:#2f6fd6;fill:none;stroke-width:2}
+@media (prefers-color-scheme: dark){.ink{fill:#e6e6e6}.quiet{fill:#aaa}.edge{stroke:#888}.dot{fill:#888}.acc{stroke:#5b93f0}}
+</style>
+<text class="ink" x="24" y="28" font-size="15" font-weight="600">2枚のICS-43434基板が1本のI2Sバスを共有し、SELで左右に分かれる</text>
+<text class="quiet" x="24" y="48" font-size="11.5">外付け部品なし：パスコン（0.1µF＋1µF）とプルダウン（SEL・DOUTに47kΩ）は基板に載っている</text>
+<g class="edge">
+<path d="M184 80H700"/><path d="M184 104H700"/><path d="M184 128H700"/><path d="M184 152H700"/><path d="M184 176H700"/>
+<path d="M272 236V80"/><path d="M304 236V104"/><path d="M336 236V128"/><path d="M368 236V152"/><path d="M400 236V176"/>
+<path d="M500 236V80"/><path d="M532 236V104"/><path d="M564 236V128"/><path d="M596 236V152"/><path d="M628 236V176"/>
+<rect x="24" y="56" width="160" height="180" rx="8"/><rect x="252" y="236" width="200" height="72" rx="8"/><rect x="480" y="236" width="200" height="72" rx="8"/>
+</g>
+<g class="acc"><path d="M432 236V104"/><path d="M660 236V80"/></g>
+<g class="dot">
+<circle cx="272" cy="80" r="3"/><circle cx="304" cy="104" r="3"/><circle cx="336" cy="128" r="3"/><circle cx="368" cy="152" r="3"/><circle cx="400" cy="176" r="3"/><circle cx="432" cy="104" r="3"/>
+<circle cx="500" cy="80" r="3"/><circle cx="532" cy="104" r="3"/><circle cx="564" cy="128" r="3"/><circle cx="596" cy="152" r="3"/><circle cx="628" cy="176" r="3"/><circle cx="660" cy="80" r="3"/>
+</g>
+<g class="quiet" font-size="11.5">
+<text x="192" y="75">3V3</text><text x="192" y="99">GND</text><text x="192" y="123">BCLK</text><text x="192" y="147">LRCL（WS）</text><text x="192" y="171">DOUT（SD）</text>
+</g>
+<g class="ink" font-size="11.5" text-anchor="end">
+<text x="176" y="84">3V3</text><text x="176" y="108">GND</text><text x="176" y="132">D1 GPIO3</text><text x="176" y="156">D2 GPIO4</text><text x="176" y="180">D3 GPIO5</text>
+</g>
+<text class="ink" x="104" y="208" text-anchor="middle" font-weight="600">XIAO ESP32-C3</text>
+<text class="quiet" x="104" y="226" text-anchor="middle" font-size="11.5">USB-C → PC</text>
+<g class="quiet" font-size="10.5" text-anchor="middle">
+<text x="272" y="252">3V</text><text x="304" y="252">GND</text><text x="336" y="252">BCLK</text><text x="368" y="252">LRCL</text><text x="400" y="252">DOUT</text><text x="432" y="252">SEL</text>
+<text x="500" y="252">3V</text><text x="532" y="252">GND</text><text x="564" y="252">BCLK</text><text x="596" y="252">LRCL</text><text x="628" y="252">DOUT</text><text x="660" y="252">SEL</text>
+</g>
+<g class="ink" text-anchor="middle">
+<text x="352" y="278" font-weight="600">M1 検出（左ch）</text><text x="352" y="296" font-size="11.5">SEL → GND</text>
+<text x="580" y="278" font-weight="600">M2 参照（右ch）</text><text x="580" y="296" font-size="11.5">SEL → 3V3</text>
+</g>
+</svg>
