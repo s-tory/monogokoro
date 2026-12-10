@@ -1,13 +1,13 @@
 //! Pacinian corpuscle v0, raw-audio mode: stream both ICS-43434 mics to the PC untouched.
 //!
-//! This is the "生音モード" of `DESIGN.md`, the first thing the bench needs: before any filter,
+//! This is the "生音モード" of `README.md`, the first thing the bench needs: before any filter,
 //! envelope or slip event, check that the left and right channels are two different mics.
 //!
 //! I2S master, Philips, 16 kHz, 2 slots x 32 bit (the ICS-43434 wants 64 SCK per WS frame and
 //! sends 24-bit two's complement, MSB first). 16 kHz is the mic's low-power mode
 //! (6.25-18.75 kHz per the datasheet); high-performance mode starts at 23 kHz.
 //!
-//! Pins (DESIGN.md circuit): BCLK = D1/GPIO3, WS (LRCL) = D2/GPIO4, SD (DOUT) = D3/GPIO5.
+//! Pins (README.md circuit): BCLK = D1/GPIO3, WS (LRCL) = D2/GPIO4, SD (DOUT) = D3/GPIO5.
 //!
 //! Wire format over USB Serial/JTAG, little endian, one packet per `FRAMES` stereo frames:
 //!
