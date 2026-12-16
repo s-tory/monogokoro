@@ -61,7 +61,7 @@ Case: 2026-09-10, "a supply that cannot hold the arm is fixed by buying a better
 
 ## Method
 
-The principles say what not to write and what not to build. This says where to look first.
+The principles say what not to write and what not to build. This says where to look first. Method is how the principles are applied; where the two disagree, go back to the principles.
 
 One premise (tory, 2026-09-16): **there is only the long way.** What looked like a shortcut comes back. The expensive part is **skipping a step without noticing it was there**. Every Method item exists to keep visible where the current road branched off. Ideas that have not yet been through enough of history's selection to be principles also grow here.
 
