@@ -7,7 +7,7 @@
        alt="The SO-101 starts from rest, picks one potato chip out of the green bowl, places it on the near plate and returns to rest (real time). Click for the video on YouTube" /></a>
 </p>
 
-> **Give AI a body,\
+> **Try giving AI a body,\
 > until a mind sprouts in things.**
 
 ## What this is

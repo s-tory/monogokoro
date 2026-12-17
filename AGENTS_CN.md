@@ -6,7 +6,7 @@
 
 ## 概要
 
-MONOGOKORO 的使命是“赋予 AI 身体，直到物萌生出心”。它由 [LeRobot](https://github.com/huggingface/lerobot) 发展而来，至今仍在合并上游。它构建机器人策略**之下**的各层；上层的策略直接使用，不做改动。各层为什么在那个位置，见 [`README_DETAILS_CN.md`](./README_DETAILS_CN.md)；各层是什么、在哪里，见“结构”。
+MONOGOKORO 的使命是“试着赋予 AI 身体，直到物萌生出心”。它由 [LeRobot](https://github.com/huggingface/lerobot) 发展而来，至今仍在合并上游。它构建机器人策略**之下**的各层；上层的策略直接使用，不做改动。各层为什么在那个位置，见 [`README_DETAILS_CN.md`](./README_DETAILS_CN.md)；各层是什么、在哪里，见“结构”。
 
 ## 原则
 
