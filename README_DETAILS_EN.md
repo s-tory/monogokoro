@@ -388,8 +388,9 @@ life was an axis nobody was measuring.
 
 The soft fingertips turn grip force into encoder counts: one scalar per finger, reaching the reflex at
 400 Hz. The fingertip mic (2026-12) gives loudness every 8 ms, but all it is used for is the startle
-reflex telling a clap from a touch. Where on the finger the contact is, it cannot say, and whether it
-hears an object **start** to slip (micro-vibration) is unmeasured. The wrist cameras can see
+reflex telling a clap from a touch. Where on the finger the contact is, it cannot say. A slip was audible
+with the arm still, but with the arm moving its own noise was 15-20 dB louder (2026-12-18, numbers in the mic
+README's test plan), so a slip reflex was dropped. The wrist cameras can see
 that something **has** slipped, at about 30 Hz, but not the start of it.
 
 ### The mossy fibres bound what can be learned
