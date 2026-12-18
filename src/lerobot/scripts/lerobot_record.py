@@ -552,7 +552,7 @@ def record(
                 # pressed during the reset relabel the episode already recorded. On 2026-09-25 an
                 # episode ended on `g`, `q` was pressed during a silent reset (sounds off), and the
                 # episode was saved as `Q`. A key during the reset now only ends the reset.
-                episode_salience = events["salience"]
+                episode_salience = events.get("salience")
                 events["salience"] = None
 
                 # Execute a few seconds without recording to give time to manually reset the environment

@@ -105,7 +105,7 @@ class SyncInferenceEngine(InferenceEngine):
         observation = copy(obs_frame)
         autocast_ctx = (
             torch.autocast(device_type=self._device.type)
-            if self._policy.config.use_amp and is_amp_available(self._device.type)
+            if getattr(self._policy.config, "use_amp", False) and is_amp_available(self._device.type)
             else nullcontext()
         )
         task, task_changed = self._take_task()

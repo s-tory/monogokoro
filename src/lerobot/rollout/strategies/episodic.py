@@ -164,7 +164,7 @@ class EpisodicStrategy(RolloutStrategy):
 
                     # Latched before the reset, as in lerobot_record.py: the tag is the key that
                     # ended *this* episode, and a key pressed during the reset only ends the reset.
-                    episode_salience = events["salience"]
+                    episode_salience = events.get("salience")
                     events["salience"] = None
 
                     # Reset phase, skip after the last episode (but run when re-recording)
