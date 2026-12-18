@@ -18,13 +18,12 @@ import logging
 import threading
 import time
 from functools import cached_property
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
-from lerobot.cameras import make_cameras_from_configs
+from lerobot.cameras import DepthCamera, make_cameras_from_configs
 from lerobot.lerobot_types import RobotAction, RobotObservation
 from lerobot.motors import MotorNormMode
 from lerobot.motors.feetech import OperatingMode
-from lerobot.motors.feetech.tables import MODEL_RESOLUTION
 from lerobot.utils.constants import HF_LEROBOT_CALIBRATION, ROBOTS
 from lerobot.utils.decorators import check_if_already_connected, check_if_not_connected
 
@@ -57,7 +56,11 @@ _MOTOR_IDS = {
     "gripper": 6,
 }
 
-_STS3215_RESOLUTION = MODEL_RESOLUTION["sts3215"]
+# Encoder steps per turn of the STS3215 (12 bits). Was `MODEL_RESOLUTION["sts3215"]` from
+# `lerobot/motors/feetech/tables.py`, which upstream deleted in v0.7.0 (#4672) when the bus moved to
+# rustypot. Held here rather than asked of rustypot: this robot talks to the daemon, not to a
+# `FeetechMotorsBus`, and should not need the serial-motors extra to import.
+_STS3215_RESOLUTION = 4096
 
 
 class SO101ImpedanceFollower(Robot):
@@ -358,6 +361,8 @@ class SO101ImpedanceFollower(Robot):
             self._last_send_mono = time.monotonic()
 
     def _hold_last_action(self) -> None:
+        if self.config.hold_last_action_ms is None:  # the thread is only started when it is set
+            return
         bound_s = self.config.hold_last_action_ms / 1000
         while not self._hold_stop.wait(self._HOLD_PERIOD_S):
             with self._write_lock:
@@ -477,7 +482,7 @@ class SO101ImpedanceFollower(Robot):
 
             if getattr(cam, "use_depth", False):
                 start = time.perf_counter()
-                obs_dict[f"{cam_key}_depth"] = cam.read_latest_depth()
+                obs_dict[f"{cam_key}_depth"] = cast("DepthCamera", cam).read_latest_depth()
                 dt_ms = (time.perf_counter() - start) * 1e3
                 logger.debug(f"{self} read {cam_key} depth: {dt_ms:.1f}ms")
 

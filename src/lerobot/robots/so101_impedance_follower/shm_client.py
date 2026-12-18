@@ -408,7 +408,7 @@ class ImpedanceShmClient:
         # loads, which is what both sides here run on. On ARM (weakly ordered) the daemon could see
         # the even `seq` before the data, or this reader the data before the odd `seq`, and accept
         # a torn snapshot. Porting there needs real fences, e.g. a small C helper. Never run on ARM.
-        region = self._layout.input
+        region = self._require_layout().input
         seq = region.seq
         region.seq = seq + 1  # odd: writer in progress
         region.data.timestamp_mono_ns = self._monotonic_ns()
@@ -430,7 +430,7 @@ class ImpedanceShmClient:
         data under contention. If no stable read has ever succeeded yet, there is no known-good
         value to fall back to, so this raises instead of returning fabricated/torn data.
         """
-        region = self._layout.output
+        region = self._require_layout().output
         for _ in range(max_retries):
             s1 = region.seq
             if s1 % 2 != 0:
@@ -469,10 +469,16 @@ class ImpedanceShmClient:
         age_s = (self._monotonic_ns() - snapshot["timestamp_mono_ns"]) / 1e9
         return age_s <= max_staleness_s
 
+    def _require_layout(self) -> ShmLayout:
+        """The mapped layout; the region is gone once `close()` has run."""
+        if self._layout is None:
+            raise RuntimeError("shared memory is not mapped: the client was closed")
+        return self._layout
+
     def send_command(self, kind: int, motor_id: int, payload: list[float]) -> int:
         """Submits a command over the low-rate command channel without waiting for the ack.
         Returns the `cmd_seq` used, for passing to `wait_for_ack`."""
-        cmd = self._layout.command
+        cmd = self._require_layout().command
         new_seq = (cmd.cmd_seq + 1) & 0xFFFFFFFF
         cmd.cmd_kind = kind
         cmd.motor_id = motor_id
@@ -483,7 +489,7 @@ class ImpedanceShmClient:
 
     def wait_for_ack(self, cmd_seq: int, timeout_s: float = 2.0) -> int:
         """Blocks until the daemon acks `cmd_seq`, returning its status code (0 = ok)."""
-        cmd = self._layout.command
+        cmd = self._require_layout().command
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
             if cmd.ack_seq == cmd_seq:

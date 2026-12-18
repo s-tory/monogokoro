@@ -415,7 +415,7 @@ def format_state_table(
         s = state[motor]
         row = f"{motor:<14}{s['present_pos']:>9.1f}{s['present_vel']:>9.1f}{s['present_current_avg']:>9.1f}"
         if show_target:
-            target = targets.get(motor, float("nan"))
+            target = (targets or {}).get(motor, float("nan"))
             err = target - s["present_pos"]
             pwm = s.get("pwm_cmd", float("nan"))
             ff = s.get("ff_pwm", 0.0)

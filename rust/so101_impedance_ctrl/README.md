@@ -682,12 +682,13 @@ unaddressed; this was not the layer for them.
 
 ## Protocol notes
 
-Feetech register addresses in `src/feetech.rs` mirror
-`src/lerobot/motors/feetech/tables.py::STS_SMS_SERIES_CONTROL_TABLE` -- keep the two in sync.
-Notably, address 44 (`Goal_Time` in tables.py, used for POSITION mode) doubles as the PWM
+Feetech register addresses in `src/feetech.rs` follow the STS3215 control table, which the Python
+side reads through rustypot's servo definitions (upstream LeRobot v0.7.0 deleted
+`src/lerobot/motors/feetech/tables.py` for them) -- keep the two in agreement.
+Notably, address 44 (`Goal_Time`, used for POSITION mode) doubles as the PWM
 duty-cycle command register when `Operating_Mode = PWM`, with **bit 10** as the sign bit -- not
 bit 15 like `Goal_Position`, and not the bit 11 that `feetech.py`'s `OperatingMode` docstring
-claims. See the Drive direction section for the measurement that settled it.
+claimed (that docstring went with upstream's v0.7.0 motor bus rewrite). See the Drive direction section for the measurement that settled it.
 
 ## Testing
 

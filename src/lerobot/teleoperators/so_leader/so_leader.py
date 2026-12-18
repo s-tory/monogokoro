@@ -17,18 +17,38 @@
 import logging
 import time
 
-from lerobot.motors import Motor, MotorCalibration, MotorNormMode
-from lerobot.motors.feetech import (
-    FeetechMotorsBus,
-    OperatingMode,
+from lerobot.motors import (
+    Motor,
+    MotorNormMode,
+    SerialMotorsBus,
 )
-from lerobot.motors.motors_bus import center_homing_on_travel
 from lerobot.utils.decorators import check_if_already_connected, check_if_not_connected
 
 from ..teleoperator import Teleoperator
 from .config_so_leader import SOLeaderTeleopConfig
 
 logger = logging.getLogger(__name__)
+
+_HOMING_POSITION_DIAGRAM = r"""
+       ╭─────┬────────────────────┬──────╮ ◉╲═════╗   ← moveable claw
+       │     │      forearm       │  ▤▤  │╤══╲════╝
+       ╰┬───┬┴────────────────────┴──────┴┴═══════╝
+        │   │                                  ███
+        │   │                                  ███  ← handle
+        │   │                                  ███
+        │   │   upper arm
+        │   │
+        │   │
+        │   │
+   ╭────┴───┴────╮
+   │   base ◉    │
+   ╰──┬───────┬──╯
+  ╭───┴───────┴───╮
+  │▓▓▓ C-clamp ▓▓▓│
+  ╰───────────────╯
+ ═══════════════════════════════════════════════════
+                table edge
+"""
 
 
 class SOLeader(Teleoperator):
@@ -41,7 +61,7 @@ class SOLeader(Teleoperator):
         super().__init__(config)
         self.config = config
         norm_mode_body = MotorNormMode.DEGREES if config.use_degrees else MotorNormMode.RANGE_M100_100
-        self.bus = FeetechMotorsBus(
+        self.bus = SerialMotorsBus(
             port=self.config.port,
             motors={
                 "shoulder_pan": Motor(1, "sts3215", norm_mode_body),
@@ -83,66 +103,24 @@ class SOLeader(Teleoperator):
         return self.bus.is_calibrated
 
     def calibrate(self) -> None:
-        if self.calibration:
-            # Calibration file exists, ask user whether to use it or run new calibration
-            user_input = input(
-                f"Press ENTER to use provided calibration file associated with the id {self.id}, or type 'c' and press ENTER to run calibration: "
-            )
-            if user_input.strip().lower() != "c":
-                logger.info(f"Writing calibration file associated with the id {self.id} to the motors")
-                self.bus.write_calibration(self.calibration)
-                return
+        if self._keep_calibration_file(self.bus):
+            return
 
-        logger.info(f"\nRunning calibration of {self}")
-        self.bus.disable_torque()
-        for motor in self.bus.motors:
-            self.bus.write("Operating_Mode", motor, OperatingMode.POSITION.value)
-
-        input(f"Move {self} to the middle of its range of motion and press ENTER....")
-        homing_offsets = self.bus.set_half_turn_homings()
-
-        # `wrist_roll` is swept like every other joint rather than being assigned 0-4095 on the
-        # assumption that it spins freely. That assumption was measured false on the follower
-        # (see `so_follower.py`, where the numbers and the date are); this leader arm has *not*
-        # been measured, which is exactly why it should be swept instead of assumed. A joint
-        # that does spin freely records very nearly 0-4095 on its own.
-        print(
-            "Move all joints sequentially through their entire ranges of motion.\n"
-            "Turn 'wrist_roll' as far as it goes both ways: a full revolution if it spins "
-            "freely, stop to stop if it does not.\nRecording positions. Press ENTER to stop..."
+        print(_HOMING_POSITION_DIAGRAM)
+        print("Video walkthrough: https://huggingface.co/docs/lerobot/main/en/so101#calibration-video")
+        # monogokoro: `wrist_roll` is swept and centred like the follower's (see `so_follower.py` for
+        # the numbers and dates). This leader was measured on 2026-09-25: stops, 3923 counts wide.
+        self.calibration = self.bus.record_calibration(
+            "position", full_turn_motors=[], centred_motors=["wrist_roll"]
         )
-        range_mins, range_maxes = self.bus.record_ranges_of_motion(unwrap=["wrist_roll"])
-        # Zero `wrist_roll` on the middle of its travel, not on the pose held at ENTER: see
-        # `center_homing_on_travel`. A joint that spins freely has no middle and keeps the old rule.
-        res = self.bus.model_resolution_table[self.bus.motors["wrist_roll"].model]
-        centred = center_homing_on_travel(
-            homing_offsets["wrist_roll"], range_mins["wrist_roll"], range_maxes["wrist_roll"], res
-        )
-        if centred is None:
-            logger.warning("wrist_roll turned a full revolution: no stops, so its zero is the ENTER pose")
-            range_mins["wrist_roll"], range_maxes["wrist_roll"] = 0, res - 1
-        else:
-            homing_offsets["wrist_roll"], range_mins["wrist_roll"], range_maxes["wrist_roll"] = centred
-
-        self.calibration = {}
-        for motor, m in self.bus.motors.items():
-            self.calibration[motor] = MotorCalibration(
-                id=m.id,
-                drive_mode=0,
-                homing_offset=homing_offsets[motor],
-                range_min=range_mins[motor],
-                range_max=range_maxes[motor],
-            )
-
         self.bus.write_calibration(self.calibration)
         self._save_calibration()
-        print(f"Calibration saved to {self.calibration_fpath}")
+        print("Calibration saved to", self.calibration_fpath)
 
     def configure(self) -> None:
         self.bus.disable_torque()
         self.bus.configure_motors()
-        for motor in self.bus.motors:
-            self.bus.write("Operating_Mode", motor, OperatingMode.POSITION.value)
+        self.bus.set_operating_mode("position")
 
     def enable_torque(self) -> None:
         self.bus.enable_torque()
@@ -151,10 +129,7 @@ class SOLeader(Teleoperator):
         self.bus.disable_torque()
 
     def setup_motors(self) -> None:
-        for motor in reversed(self.bus.motors):
-            input(f"Connect the controller board to the '{motor}' motor only and press enter.")
-            self.bus.setup_motor(motor)
-            print(f"'{motor}' motor id set to {self.bus.motors[motor].id}")
+        self.bus.setup_motors()
 
     @check_if_not_connected
     def get_action(self) -> dict[str, float]:

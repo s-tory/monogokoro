@@ -18,14 +18,13 @@ import logging
 import time
 from functools import cached_property
 
-from lerobot.cameras import make_cameras_from_configs
+from lerobot.cameras import DepthCamera, make_cameras_from_configs
 from lerobot.lerobot_types import RobotAction, RobotObservation
-from lerobot.motors import Motor, MotorCalibration, MotorNormMode
-from lerobot.motors.feetech import (
-    FeetechMotorsBus,
-    OperatingMode,
+from lerobot.motors import (
+    Motor,
+    MotorNormMode,
+    SerialMotorsBus,
 )
-from lerobot.motors.motors_bus import center_homing_on_travel
 from lerobot.utils.decorators import check_if_already_connected, check_if_not_connected
 
 from ..robot import Robot
@@ -33,6 +32,27 @@ from ..utils import ensure_safe_goal_position
 from .config_so_follower import SOFollowerRobotConfig
 
 logger = logging.getLogger(__name__)
+
+_HOMING_POSITION_DIAGRAM = r"""
+       ╭─────┬────────────────────┬──────╮ ◉╲═════╗   ← moveable claw
+       │     │      forearm       │  ▤▤  │╤══╲════╝   ← fixed claw
+       ╰┬───┬┴────────────────────┴──────┴┴═══════╝
+        │   │
+        │   │
+        │   │
+        │   │   upper arm
+        │   │
+        │   │
+        │   │
+   ╭────┴───┴────╮
+   │   base ◉    │
+   ╰──┬───────┬──╯
+  ╭───┴───────┴───╮
+  │▓▓▓ C-clamp ▓▓▓│
+  ╰───────────────╯
+ ═══════════════════════════════════════════════════
+                table edge
+"""
 
 
 class SOFollower(Robot):
@@ -43,13 +63,14 @@ class SOFollower(Robot):
 
     config_class = SOFollowerRobotConfig
     name = "so_follower"
+    supports_position_hold = True
 
     def __init__(self, config: SOFollowerRobotConfig):
         super().__init__(config)
         self.config = config
         # choose normalization mode depending on config if available
         norm_mode_body = MotorNormMode.DEGREES if config.use_degrees else MotorNormMode.RANGE_M100_100
-        self.bus = FeetechMotorsBus(
+        self.bus = SerialMotorsBus(
             port=self.config.port,
             motors={
                 "shoulder_pan": Motor(1, "sts3215", norm_mode_body),
@@ -70,11 +91,12 @@ class SOFollower(Robot):
     @property
     def _cameras_ft(self) -> dict[str, tuple]:
         features: dict[str, tuple] = {}
-        for cam in self.cameras:
-            if getattr(self.cameras[cam], "use_rgb", True):
-                features[cam] = (self.cameras[cam].height, self.cameras[cam].width, 3)
-            if getattr(self.cameras[cam], "use_depth", False):
-                features[f"{cam}_depth"] = (self.cameras[cam].height, self.cameras[cam].width, 1)
+        for cam_key, cam in self.cameras.items():
+            if getattr(cam, "use_rgb", True):
+                features[cam_key] = (cam.height, cam.width, 3)
+            # Same predicate as get_observation(), so the two key sets always agree.
+            if isinstance(cam, DepthCamera) and cam.use_depth:
+                features[f"{cam_key}_depth"] = (cam.height, cam.width, 1)
         return features
 
     @cached_property
@@ -114,70 +136,23 @@ class SOFollower(Robot):
         return self.bus.is_calibrated
 
     def calibrate(self) -> None:
-        if self.calibration:
-            # Calibration file exists, ask user whether to use it or run new calibration
-            user_input = input(
-                f"Press ENTER to use provided calibration file associated with the id {self.id}, or type 'c' and press ENTER to run calibration: "
-            )
-            if user_input.strip().lower() != "c":
-                logger.info(f"Writing calibration file associated with the id {self.id} to the motors")
-                self.bus.write_calibration(self.calibration)
-                return
+        if self._keep_calibration_file(self.bus):
+            return
 
-        logger.info(f"\nRunning calibration of {self}")
-        self.bus.disable_torque()
-        for motor in self.bus.motors:
-            self.bus.write("Operating_Mode", motor, OperatingMode.POSITION.value)
-
-        input(f"Move {self} to the middle of its range of motion and press ENTER....")
-        homing_offsets = self.bus.set_half_turn_homings()
-
-        # `wrist_roll` was excluded from this sweep and assigned 0-4095 outright, on the
-        # assumption that it turns freely. Measured on this arm (SO-101 follower, /dev/ttyACM0,
-        # 2026-09-03, torque off, turned by hand): it does not. A corner of the printed gripper
-        # housing meets the wrist bracket and stops the joint from *both* directions, leaving
-        # 113-3981 reachable -- 340 deg -- and the 11 deg it cannot reach sits on the encoder
-        # seam, because `set_half_turn_homings` above had already centred the real travel on
-        # 2048 ((113 + 3981) / 2 = 2047). The sweep three lines down had the number; the
-        # assignment threw it away. Downstream, every limit check that reads these registers
-        # then saw "anywhere is reachable" for the one joint whose travel is tightest.
-        #
-        # Recording it costs nothing on an arm where the assumption does hold: a joint that
-        # really spins records very nearly 0-4095 by itself, which is what the assignment was
-        # reaching for, and the consumers of a full-width travel are unchanged. What the
-        # assumption cannot do is notice when it is false, which is the whole difference.
-        #
-        # The prompt has to ask for the right motion, though. A joint swept through a
-        # comfortable half turn would record a range narrower than it can reach, and a false
-        # envelope is worse than none -- so say what "entire" means for a joint that may spin.
-        print(
-            "Move all joints sequentially through their entire ranges of motion.\n"
-            "Turn 'wrist_roll' as far as it goes both ways: a full revolution if it spins "
-            "freely, stop to stop if it does not.\nRecording positions. Press ENTER to stop..."
+        print(_HOMING_POSITION_DIAGRAM)
+        print("Video walkthrough: https://huggingface.co/docs/lerobot/main/en/so101#calibration-video")
+        # monogokoro: `wrist_roll` is swept and centred, not given 0-4095 as a full-turn motor.
+        # Measured on this arm (SO-101 follower, 2026-09-03, torque off, turned by hand): a corner of
+        # the printed gripper housing meets the wrist bracket and stops the joint from both
+        # directions, leaving 113-3981 reachable (340 deg), and the 11 deg it cannot reach sits on the
+        # encoder seam. Assigning 0-4095 told every limit check "anywhere is reachable" for the one
+        # joint whose travel is tightest. A joint that really spins still gets the whole encoder:
+        # `record_calibration` falls back to it when the sweep covers a full revolution. Centring is
+        # on the middle of the travel, not the ENTER pose: on 2026-09-25 the leader and follower
+        # `wrist_roll` zeros disagreed while every joint whose travel missed the seam agreed.
+        self.calibration = self.bus.record_calibration(
+            "position", full_turn_motors=[], centred_motors=["wrist_roll"]
         )
-        range_mins, range_maxes = self.bus.record_ranges_of_motion(unwrap=["wrist_roll"])
-        # Zero `wrist_roll` on the middle of its travel, not on the pose held at ENTER: see
-        # `center_homing_on_travel`. A joint that spins freely has no middle and keeps the old rule.
-        res = self.bus.model_resolution_table[self.bus.motors["wrist_roll"].model]
-        centred = center_homing_on_travel(
-            homing_offsets["wrist_roll"], range_mins["wrist_roll"], range_maxes["wrist_roll"], res
-        )
-        if centred is None:
-            logger.warning("wrist_roll turned a full revolution: no stops, so its zero is the ENTER pose")
-            range_mins["wrist_roll"], range_maxes["wrist_roll"] = 0, res - 1
-        else:
-            homing_offsets["wrist_roll"], range_mins["wrist_roll"], range_maxes["wrist_roll"] = centred
-
-        self.calibration = {}
-        for motor, m in self.bus.motors.items():
-            self.calibration[motor] = MotorCalibration(
-                id=m.id,
-                drive_mode=0,
-                homing_offset=homing_offsets[motor],
-                range_min=range_mins[motor],
-                range_max=range_maxes[motor],
-            )
-
         self.bus.write_calibration(self.calibration)
         self._save_calibration()
         print("Calibration saved to", self.calibration_fpath)
@@ -186,7 +161,7 @@ class SOFollower(Robot):
         with self.bus.torque_disabled():
             self.bus.configure_motors()
             for motor in self.bus.motors:
-                self.bus.write("Operating_Mode", motor, OperatingMode.POSITION.value)
+                self.bus.set_operating_mode("position", motor)
                 self.bus.write("P_Coefficient", motor, self.config.position_p_coefficient)
                 self.bus.write("I_Coefficient", motor, self.config.position_i_coefficient)
                 self.bus.write("D_Coefficient", motor, self.config.position_d_coefficient)
@@ -197,10 +172,7 @@ class SOFollower(Robot):
                     self.bus.write("Overload_Torque", motor, 25)  # 25% torque when overloaded
 
     def setup_motors(self) -> None:
-        for motor in reversed(self.bus.motors):
-            input(f"Connect the controller board to the '{motor}' motor only and press enter.")
-            self.bus.setup_motor(motor)
-            print(f"'{motor}' motor id set to {self.bus.motors[motor].id}")
+        self.bus.setup_motors()
 
     @check_if_not_connected
     def get_observation(self) -> RobotObservation:
@@ -219,7 +191,7 @@ class SOFollower(Robot):
                 dt_ms = (time.perf_counter() - start) * 1e3
                 logger.debug(f"{self} read {cam_key}: {dt_ms:.1f}ms")
 
-            if getattr(cam, "use_depth", False):
+            if isinstance(cam, DepthCamera) and cam.use_depth:
                 start = time.perf_counter()
                 obs_dict[f"{cam_key}_depth"] = cam.read_latest_depth()
                 dt_ms = (time.perf_counter() - start) * 1e3

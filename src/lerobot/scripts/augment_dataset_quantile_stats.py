@@ -52,10 +52,11 @@ from lerobot.datasets import (
     CODEBASE_VERSION,
     DEFAULT_QUANTILES,
     LeRobotDataset,
+    RunningQuantileStats,
     get_feature_stats,
+    sample_indices,
     write_stats,
 )
-from lerobot.datasets.compute_stats import RunningQuantileStats, sample_indices
 from lerobot.utils.utils import init_logging
 
 
@@ -230,6 +231,7 @@ def augment_dataset_with_quantile_stats(
     dataset = LeRobotDataset(
         repo_id=repo_id,
         root=root,
+        download_videos=not skip_images,
     )
 
     if not overwrite and has_quantile_stats(dataset.meta.stats):

@@ -66,13 +66,13 @@ class TeleopHandoverRampProcessorStep(RobotActionProcessorStep):
     def action(self, action: RobotAction) -> RobotAction:
         now = time.monotonic()
         if self._target is None:
-            observation = self.transition.get(TransitionKey.OBSERVATION)
-            missing = [f"{m}.pos" for m in self.joints if f"{m}.pos" not in (observation or {})]
+            observation = self.transition.get(TransitionKey.OBSERVATION) or {}
+            missing = [f"{m}.pos" for m in self.joints if f"{m}.pos" not in observation]
             if missing:
                 raise ValueError(f"cannot start the handover: observation is missing {missing}")
             self._target = {m: float(observation[f"{m}.pos"]) for m in self.joints}
             self._last_t = now
-        max_step = self.rate * (now - self._last_t)
+        max_step = self.rate * (now - (self._last_t if self._last_t is not None else now))
         self._last_t = now
 
         new_action = dict(action)

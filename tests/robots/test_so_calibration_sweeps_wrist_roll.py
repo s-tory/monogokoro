@@ -12,113 +12,112 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""`wrist_roll` is swept like every other joint, not assigned `0-4095` on faith.
+"""`wrist_roll` is swept and centred, not assigned `0-4095` on faith.
 
 Calibration used to exclude it and write the full range outright, on the assumption that it turns
 freely. Measured on this arm 2026-09-03: it reaches 113-3981 (340 deg) and is stopped from both
 directions by a corner of the printed gripper housing. The assumption made the joint with the
 tightest travel on the arm the one joint no position check could fence.
 
-These tests are what the hardware measurement cannot be: a check that runs on every commit. They
-assert the two halves that matter -- that the sweep is asked about every motor, and that whatever
-it reports for `wrist_roll` is what gets written.
+Since v0.7.0 upstream calibrates in `SerialMotorsBus.record_calibration`; monogokoro adds
+`centred_motors` there. These tests check both halves: that the SO arms ask for it, and that the bus
+sweeps the joint across the encoder seam and re-homes it on the middle of its travel.
 """
 
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
-from lerobot.motors import Motor, MotorNormMode
+pytest.importorskip("rustypot", reason="rustypot is required (install lerobot[serial-motors])")
+
+from lerobot.motors import Motor, MotorCalibration, MotorNormMode
 from lerobot.robots.so_follower.so_follower import SOFollower
 from lerobot.teleoperators.so_leader.so_leader import SOLeader
-
-JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper")
-# The travel this arm actually has, measured by hand with torque off on 2026-09-03.
-SWEPT_MINS = dict.fromkeys(JOINTS, 800) | {"wrist_roll": 113}
-SWEPT_MAXES = dict.fromkeys(JOINTS, 3200) | {"wrist_roll": 3981}
+from tests.mocks.mock_motors_bus import make_bus
 
 
-def _stub(cls):
-    bus = MagicMock()
-    bus.motors = {
-        name: Motor(i + 1, "sts3215", MotorNormMode.RANGE_M100_100) for i, name in enumerate(JOINTS)
-    }
-    bus.model_resolution_table = {"sts3215": 4096}
-    # 2047, not 2048: Homing_Offset is sign-magnitude with an 11-bit magnitude, so 2048 cannot be written.
-    bus.set_half_turn_homings.return_value = dict.fromkeys(JOINTS, 2047)
-    bus.record_ranges_of_motion.return_value = (dict(SWEPT_MINS), dict(SWEPT_MAXES))
-    return SimpleNamespace(
-        bus=bus,
+@pytest.mark.parametrize("cls", [SOFollower, SOLeader])
+def test_the_so_arms_centre_wrist_roll_instead_of_giving_it_the_whole_encoder(cls):
+    stub = SimpleNamespace(
+        bus=MagicMock(),
         calibration={},
         calibration_fpath="/dev/null",
         _save_calibration=MagicMock(),
-        __class__=cls,
+        _keep_calibration_file=lambda bus: False,
+    )
+    cls.calibrate(stub)
+
+    (args, kwargs) = stub.bus.record_calibration.call_args
+    assert "wrist_roll" in kwargs["centred_motors"]
+    # (0, 4095) for a joint with stops is what this replaced.
+    assert "wrist_roll" not in kwargs["full_turn_motors"]
+
+
+def _sweep(monkeypatch, bus, held, sweeps):
+    """Hold `held` at the ENTER prompt, then move through `sweeps` until ENTER."""
+    poses = [held, *sweeps]
+
+    def move() -> bool:
+        if not poses:
+            return True
+        for id_, position in poses.pop(0).items():
+            bus._bus.seed(id_, "present_position", position)
+        return False
+
+    monkeypatch.setattr("builtins.input", lambda prompt: move() or "")
+    monkeypatch.setattr("lerobot.motors.motors_bus.enter_pressed", move)
+
+
+@pytest.fixture
+def wrist():
+    return make_bus(
+        {
+            "elbow_flex": Motor(1, "sts3215", MotorNormMode.RANGE_M100_100),
+            "wrist_roll": Motor(2, "sts3215", MotorNormMode.RANGE_M100_100),
+        }
     )
 
 
-@pytest.mark.parametrize("cls", [SOFollower, SOLeader])
-def test_every_motor_is_swept_including_wrist_roll(cls):
-    stub = _stub(cls)
-    with patch("builtins.input", return_value=""):
-        cls.calibrate(stub)
-
-    # Called for all motors: either with no argument at all, or with a list containing wrist_roll.
-    # What must never happen again is a reduced set that leaves the joint out.
-    (args, kwargs) = stub.bus.record_ranges_of_motion.call_args
-    swept = args[0] if args else kwargs.get("motors")
-    assert swept is None or "wrist_roll" in swept
-
-
-@pytest.mark.parametrize("cls", [SOFollower, SOLeader])
-def test_the_swept_travel_is_what_gets_written(cls):
-    stub = _stub(cls)
-    with patch("builtins.input", return_value=""):
-        cls.calibrate(stub)
-
-    roll = stub.calibration["wrist_roll"]
-    assert (roll.range_min, roll.range_max) == (113, 3981), (
-        "wrist_roll's calibration must come from the sweep; (0, 4095) means the assignment is back"
+def test_a_travel_across_the_seam_is_rehomed_on_its_middle(wrist, monkeypatch):
+    # ENTER held 553 counts off the half turn; the joint then goes down to 500 and up through the
+    # seam to 300 (4396 unwrapped): 3896 counts between stops, middle at 2448.
+    roll = [1500, 500, 1500, 2600, 3500, 300]
+    _sweep(
+        monkeypatch,
+        wrist,
+        {1: 2000, 2: 2600},
+        [{1: 1000 + 200 * i, 2: r} for i, r in enumerate(roll)],
     )
-    # And the other joints are untouched by the change.
-    assert (stub.calibration["elbow_flex"].range_min, stub.calibration["elbow_flex"].range_max) == (800, 3200)
 
+    calibration = wrist.record_calibration("position", full_turn_motors=[], centred_motors=["wrist_roll"])
 
-@pytest.mark.parametrize("cls", [SOFollower, SOLeader])
-def test_a_joint_that_really_spins_still_reports_full_travel(cls):
-    """The assumption's *conclusion* was fine; only its unconditional nature was not.
-
-    An arm whose `wrist_roll` does turn freely sweeps through the seam and records very nearly the
-    full range on its own, which is what the old assignment was reaching for -- so nothing
-    downstream of a genuinely free joint changes.
-    """
-    stub = _stub(cls)
-    stub.bus.record_ranges_of_motion.return_value = (
-        dict(SWEPT_MINS) | {"wrist_roll": 0},
-        dict(SWEPT_MAXES) | {"wrist_roll": 4095},
+    # Shifted by 401 so the middle reads 2047, and the travel keeps its 3896-count width.
+    assert calibration["wrist_roll"] == MotorCalibration(
+        id=2, drive_mode=0, homing_offset=553 + 401, range_min=99, range_max=99 + 3896
     )
-    with patch("builtins.input", return_value=""):
-        cls.calibrate(stub)
-
-    roll = stub.calibration["wrist_roll"]
-    assert (roll.range_min, roll.range_max) == (0, 4095)
+    # A motor not named keeps the plain half-turn homing and extremes.
+    assert calibration["elbow_flex"].homing_offset == 2000 - 2047
+    assert (calibration["elbow_flex"].range_min, calibration["elbow_flex"].range_max) == (1000, 2000)
 
 
-@pytest.mark.parametrize("cls", [SOFollower, SOLeader])
-def test_wrist_roll_is_zeroed_on_the_middle_of_its_travel_not_on_the_enter_pose(cls):
-    """ENTER held 90 deg off the travel's middle: the travel crosses the encoder seam, and without
-    unwrapping it records 0-4095 and the ENTER pose becomes the zero. On 2026-09-25 that put the
-    leader's and follower's wrist_roll zeros visibly apart."""
-    stub = _stub(cls)
-    # The same 3868-count travel as above, seen from a homing 613 counts off its middle.
-    stub.bus.record_ranges_of_motion.return_value = (
-        dict(SWEPT_MINS) | {"wrist_roll": -500},
-        dict(SWEPT_MAXES) | {"wrist_roll": 3368},
+def test_a_joint_that_turns_a_whole_revolution_gets_the_whole_encoder(wrist, monkeypatch):
+    roll = [3000, 3900, 700, 1600, 2600, 3500]  # 2600 -> ... -> 3500 + 4096: more than a turn
+    _sweep(
+        monkeypatch,
+        wrist,
+        {1: 2000, 2: 2600},
+        [{1: 1000 + 200 * i, 2: r} for i, r in enumerate(roll)],
     )
-    with patch("builtins.input", return_value=""):
-        cls.calibrate(stub)
 
-    (_, kwargs) = stub.bus.record_ranges_of_motion.call_args
-    assert "wrist_roll" in kwargs["unwrap"]
-    roll = stub.calibration["wrist_roll"]
-    assert (roll.homing_offset, roll.range_min, roll.range_max) == (2047 - 613, 113, 3981)
+    calibration = wrist.record_calibration("position", full_turn_motors=[], centred_motors=["wrist_roll"])
+
+    assert (calibration["wrist_roll"].range_min, calibration["wrist_roll"].range_max) == (0, 4095)
+    # No middle, so the zero stays the ENTER pose.
+    assert calibration["wrist_roll"].homing_offset == 2600 - 2047
+
+
+def test_a_motor_cannot_be_both_full_turn_and_centred(wrist, monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda prompt: pytest.fail("the pose was asked"))
+    with pytest.raises(ValueError, match="both full-turn and centred"):
+        wrist.record_calibration("position", full_turn_motors=["wrist_roll"], centred_motors=["wrist_roll"])

@@ -166,7 +166,7 @@ struct Cli {
     /// Bit position of the direction flag in the PWM command register.
     ///
     /// Defaults to the **measured** value, 10 -- not the 11 that `feetech.py`'s `OperatingMode`
-    /// docstring states. See `feetech::PWM_SIGN_BIT` for the measurement.
+    /// docstring stated. See `feetech::PWM_SIGN_BIT` for the measurement.
     ///
     /// If you need to re-derive it on other hardware, the test is whether flipping `--invert-pwm`
     /// reverses the *sign* of `--probe-direction`'s reported delta. A wrong bit still changes

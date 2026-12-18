@@ -1,12 +1,13 @@
 //! Feetech STS/SMS-series servo protocol framing, hand-implemented for RT-loop use.
 //!
 //! This repo's Python `FeetechMotorsBus` (`src/lerobot/motors/feetech/feetech.py`) delegates the
-//! actual wire protocol to the external `feetech-servo-sdk` package, whose source isn't vendored
-//! here -- unsuitable for an RT loop anyway, since shelling out to a Python process per tick would
-//! reintroduce interpreter/GC/scheduling jitter. This module reimplements the framing natively.
+//! actual wire protocol to the external `rustypot` package (upstream LeRobot v0.7.0; before that,
+//! `feetech-servo-sdk`) -- unsuitable for an RT loop anyway, since shelling out to a Python process
+//! per tick would reintroduce interpreter/GC/scheduling jitter. This module reimplements the framing natively.
 //!
-//! Register addresses are mirrored from `src/lerobot/motors/feetech/tables.py`
-//! (`STS_SMS_SERIES_CONTROL_TABLE`) -- keep the two in sync if either changes.
+//! Register addresses follow the STS3215 control table that the Python side reads through
+//! rustypot's servo definitions (upstream LeRobot v0.7.0 replaced `motors/feetech/tables.py`
+//! with them) -- keep the two in agreement if either changes.
 
 use std::io::{Read, Write};
 use std::time::Duration;
@@ -29,8 +30,8 @@ pub const INST_WRITE: u8 = 0x03;
 pub const INST_SYNC_READ: u8 = 0x82;
 pub const INST_SYNC_WRITE: u8 = 0x83;
 
-// Register map: (address, size_bytes), mirrored from
-// lerobot/motors/feetech/tables.py::STS_SMS_SERIES_CONTROL_TABLE.
+// Register map: (address, size_bytes), the STS3215 control table (rustypot's servo definition on
+// the Python side).
 /// **EPROM.** Delay before a servo answers, in 2 us units. Ships at 250 (= 500 us), which is
 /// brutal when six servos answer one SYNC_READ in sequence. `FeetechMotorsBus.configure_motors`
 /// zeroes it on the Python side; this daemon does the same at startup.
@@ -73,9 +74,9 @@ pub const REG_TORQUE_ENABLE: (u8, u8) = (40, 1);
 pub const REG_LOCK: (u8, u8) = (55, 1);
 pub const REG_GOAL_POSITION: (u8, u8) = (42, 2);
 /// Overloaded as the PWM duty-cycle command register when `Operating_Mode = PWM` (addr 0x2c).
-/// tables.py calls this register `Goal_Time` for POSITION mode. In PWM mode the sign/direction bit
-/// is bit 10 as measured on this arm (not 15 as for `Goal_Position`, and not the 11 that
-/// `feetech.py` states) -- see [`PWM_SIGN_BIT`].
+/// The control table calls this register `Goal_Time` for POSITION mode. In PWM mode the
+/// sign/direction bit is bit 10 as measured on this arm (not 15 as for `Goal_Position`, and not the
+/// 11 that `feetech.py` stated before upstream's v0.7.0 rewrite) -- see [`PWM_SIGN_BIT`].
 pub const REG_GOAL_PWM: (u8, u8) = (44, 2);
 pub const REG_PRESENT_POSITION: (u8, u8) = (56, 2);
 pub const REG_PRESENT_CURRENT: (u8, u8) = (69, 2);
@@ -87,7 +88,7 @@ pub const REG_PRESENT_TEMPERATURE: (u8, u8) = (63, 1);
 
 /// Bit index of the direction flag in the PWM command register (see [`REG_GOAL_PWM`]).
 ///
-/// **Measured as bit 10, not the bit 11 that `feetech.py`'s `OperatingMode` docstring states.**
+/// **Measured as bit 10, not the bit 11 that `feetech.py`'s `OperatingMode` docstring stated.**
 /// With bit 11, flipping the flag did not reverse the joint -- it drove it harder the same way
 /// (-227 -> -411 ticks for an identical commanded magnitude), i.e. the bit was being consumed as
 /// extra magnitude and clamped to full duty. With bit 10 the same probe reversed cleanly
