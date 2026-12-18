@@ -662,6 +662,24 @@ episode per condition, claps timed by hand, no record of each clap's time. The r
 What is verified, 2026-12-18: the parser, levels, edge detector and freeze in
 `tests/startle_tests.rs`, the rollout's clock stop in `tests/test_rollout.py`, and the runs above.
 
+### A flexion reflex was tried and dropped (2026-12-18)
+
+The same freeze, triggered from the fingertip, was built, run on the arm and removed the same day.
+Same setup as above (SmolVLA 020000 sync, 60 s episodes, bedroom), two episodes per condition:
+
+| condition                                            | what happened                                                                                                                                                                   |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fingertip mic over -10 dBFS and louder than slot 1   | 25 seconds over five earlier episodes; in 23 the gripper was being commanded closed: grasps, and the fingertips meeting. So the detector was gated off while the gripper closed |
+| gate open, measured only                             | 64 seconds; fingertip median -63 dBFS, ten seconds at -17.5..-2.1, every one fingertip-louder by 14-37 dB. The operator heard the open fingers tapping the chip several times   |
+| freeze 1000 ms at -20 dBFS                           | 21 onsets, fired 8 times. The operator was not sure the arm stopped: it moves slowest exactly when it touches                                                                   |
+| step back to the pose 300 ms earlier                 | fired 12 times, stepped back a median ~40 counts (12-370). Not told apart from the policy's own motion                                                                          |
+| step back 100 counts along the last 300 ms of motion | fired 12 times, 100 counts each                                                                                                                                                 |
+
+Dropped on the operator's call: a person picking up a chip does not flinch. The open-finger taps
+are the policy feeling for the chip before it closes -- contact it means to make, not a stimulus to
+withdraw from. The three December chips broken by an open fingertip landing on them are still
+unaddressed; this was not the layer for them.
+
 ## Protocol notes
 
 Feetech register addresses in `src/feetech.rs` mirror
