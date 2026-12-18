@@ -20,13 +20,13 @@ pushing toward it. Blocked by an object, it does not let up, so the potato chip 
 do this job with the brain. A spinal reflex yields like a spring, and the cerebellum cancels the load
 before it shows. Layers that copy those two sit here on one laptop.
 
-|                                      | Biology                    | Here                                                   | Rate   |
-| ------------------------------------ | -------------------------- | ------------------------------------------------------ | ------ |
-| Answers contact with no loop         | muscle, tissue             | silicone finger cots plus natural-rubber finger cots   | --     |
-| Yields when it hits something        | spinal reflex              | a Rust daemon, realtime thread                         | 400 Hz |
-| Freezes for a moment at a loud sound | brainstem (startle reflex) | the same daemon, a thread reading two mics             | 125 Hz |
-| Cancels the load ahead of time       | cerebellum                 | Vulkan on the iGPU, learning online from its own error | 200 Hz |
-| Looks, and decides what to do        | neocortex                  | ACT or SmolVLA (unmodified)                            | ~30 Hz |
+|                                      | Biology                    | Here                                                                                          | Rate   |
+| ------------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------- | ------ |
+| Answers contact with no loop         | muscle, tissue             | silicone finger cots plus natural-rubber finger cots                                          | --     |
+| Yields when it hits something        | spinal reflex              | a Rust daemon, realtime thread                                                                | 400 Hz |
+| Freezes for a moment at a loud sound | brainstem (startle reflex) | the same daemon, a thread reading [two mics](rust/pacinian_corpuscle/README.md) (in Japanese) | 125 Hz |
+| Cancels the load ahead of time       | cerebellum                 | Vulkan on the iGPU, learning online from its own error                                        | 200 Hz |
+| Looks, and decides what to do        | neocortex                  | ACT or SmolVLA (unmodified)                                                                   | ~30 Hz |
 
 Besides positions, the policy also outputs a stiffness (K) and a damping (D) per joint. How it is built,
 why each layer sits where it does, and what was measured and what turned out wrong are in

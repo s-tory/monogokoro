@@ -181,7 +181,7 @@ SmolVLA 约需 200 ms，手臂在 120 秒里脱力 63 次，每次约 160 ms，�
 
 ### 惊吓反射：一拍手，手臂停一下
 
-指尖硅胶下和舵机外壳上各贴一个麦克风的板子（[`rust/pacinian_corpuscle`](rust/pacinian_corpuscle/README.md)），
+指尖硅胶下和舵机外壳上各贴一个麦克风的板子（照片和电路图见 [`rust/pacinian_corpuscle`](rust/pacinian_corpuscle/README.md)，日文），
 由守护进程的一个线程每 8 ms 读一次。舵机侧的麦克风向上越过阈值、且同一时刻比指尖响时，把手臂的关节
 （夹爪除外）原地固定 1 秒，策略的动作块时钟也一起停。指尖更响的声音当作自己碰到的声音，不理会。
 

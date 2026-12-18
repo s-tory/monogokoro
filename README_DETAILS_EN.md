@@ -213,7 +213,7 @@ adds two context channels from the policy layer to the end of the mossy fibres.
 ### The startle reflex: a clap freezes the arm for a moment
 
 A board with one mic under the fingertip silicone and one on the servo case
-([`rust/pacinian_corpuscle`](rust/pacinian_corpuscle/README.md)) is read by a daemon thread every 8 ms. When
+(photos and circuit in [`rust/pacinian_corpuscle`](rust/pacinian_corpuscle/README.md), in Japanese) is read by a daemon thread every 8 ms. When
 the servo-side mic crosses a threshold upward and is louder than the fingertip in the same instant, the
 arm joints (not the gripper) are pinned where they are for 1 s, and the policy's chunk clock stops with
 them. A sound louder at the fingertip is taken as the arm's own touch and ignored.
