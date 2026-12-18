@@ -210,6 +210,24 @@ adds two context channels from the policy layer to the end of the mossy fibres.
   reading 98 where it should read 40, because most weights are shared). `--robot.pontine_context_cycle`
   rotates it per episode.
 
+### The startle reflex: a clap freezes the arm for a moment
+
+A board with one mic under the fingertip silicone and one on the servo case
+([`rust/pacinian_corpuscle`](rust/pacinian_corpuscle/README.md)) is read by a daemon thread every 8 ms. When
+the servo-side mic crosses a threshold upward and is louder than the fingertip in the same instant, the
+arm joints (not the gripper) are pinned where they are for 1 s, and the policy's chunk clock stops with
+them. A sound louder at the fingertip is taken as the arm's own touch and ignored.
+
+- The -15 dBFS threshold and 8 dB margin were measured on 2026-12-18 in the bedroom, clapping while
+  SmolVLA ran pick-and-place. Nine claps reached -14..-1 dBFS on the servo side, 10-22 dB above the
+  fingertip; a touch went the other way, the fingertip 14 dB louder. With the reflex on it fired 10 times
+  and the arm stayed within 1-13 counts while pinned. One episode per condition, claps by hand. The gripper
+  is not pinned and keeps moving toward its last command.
+- A flexion reflex (pull back when the fingertip sounds) was built the same day, run on the arm, and
+  dropped: the open-finger taps it caught were the policy feeling for the chip before closing, and a
+  person picking up a chip does not flinch either. Numbers in the daemon's
+  [README](rust/so101_impedance_ctrl/README.md#a-flexion-reflex-was-tried-and-dropped-2026-12-18).
+
 ### What the policy sees and outputs
 
 The policy's code (`modeling_act.py`, for one) is unchanged. Its input and output widths come from the
@@ -368,9 +386,10 @@ life was an axis nobody was measuring.
 
 ### Touch has no where and no slip
 
-The soft fingertips turn grip force into encoder counts, and that is all the touch there is here: one
-scalar per finger, reaching the reflex at 400 Hz. Where on the finger the contact is, and whether the
-object has **started** to slip (micro-vibration), both need dedicated sensors. The wrist cameras can see
+The soft fingertips turn grip force into encoder counts: one scalar per finger, reaching the reflex at
+400 Hz. The fingertip mic (2026-12) gives loudness every 8 ms, but all it is used for is the startle
+reflex telling a clap from a touch. Where on the finger the contact is, it cannot say, and whether it
+hears an object **start** to slip (micro-vibration) is unmeasured. The wrist cameras can see
 that something **has** slipped, at about 30 Hz, but not the start of it.
 
 ### The mossy fibres bound what can be learned
