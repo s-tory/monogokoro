@@ -74,6 +74,10 @@ FAULT_TENDON_INHIBITION = 1 << 5
 # bigger supply versus a smaller command -- and this arm spent three weeks reading under-voltage
 # cut-outs as bus errors.
 FAULT_SERVO_ERROR = 1 << 6
+# The startle reflex is pinning the arm joints this tick (daemon `--startle-port` with
+# `--startle-threshold-dbfs`). Not an error: the command on this tick is the reflex's, not the
+# policy's. Mirrors shm.rs's FAULT_STARTLE.
+FAULT_STARTLE = 1 << 7
 
 # Bits of the Feetech status error byte. bit0 is the one this arm raises. How much room there is
 # above the servos' own Min_Voltage_Limit of 4.0 V is a property of the supply, not of the arm:
@@ -97,6 +101,11 @@ _FAULT_NAMES: tuple[tuple[int, str], ...] = (
         FAULT_TENDON_INHIBITION,
         "tendon_inhibition (Ib folded back a saturated command; the duty columns for this tick are "
         "the reduced command, not what the control law asked for)",
+    ),
+    (
+        FAULT_STARTLE,
+        "startle (an onset in the Pacinian board's audio pinned the arm joints; the targets this "
+        "tick are the reflex's, the gripper still follows the policy)",
     ),
     (
         FAULT_POS_LIMIT,

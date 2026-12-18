@@ -31,7 +31,13 @@ from lerobot.utils.decorators import check_if_already_connected, check_if_not_co
 from ..robot import Robot
 from ..utils import ensure_safe_goal_position
 from .config_so101_impedance_follower import SO101ImpedanceFollowerRobotConfig
-from .shm_client import NUM_CONTEXT, CommandKind, ImpedanceShmClient, ImpedanceShmClientError
+from .shm_client import (
+    FAULT_STARTLE,
+    NUM_CONTEXT,
+    CommandKind,
+    ImpedanceShmClient,
+    ImpedanceShmClientError,
+)
 
 if TYPE_CHECKING:
     from lerobot.processor import ProcessorStep
@@ -98,6 +104,10 @@ class SO101ImpedanceFollower(Robot):
         self._write_lock = threading.Lock()
         self._last_input: dict | None = None
         self._last_send_mono = 0.0
+        # True while the daemon's startle reflex holds the arm (`FAULT_STARTLE`), as of the last
+        # `get_observation`. Read by the rollout loop to stop the policy's clock -- see
+        # `hold_last_command`.
+        self.startled = False
         self._hold_stop = threading.Event()
         self._hold_thread: threading.Thread | None = None
         if config.hold_last_action_ms is not None and not config.hold_last_action_ms > 0:
@@ -357,6 +367,23 @@ class SO101ImpedanceFollower(Robot):
                     continue  # caller gone quiet past the bound: let the watchdog act
                 self._shm_client.write_input(**self._last_input)
 
+    def hold_last_command(self) -> None:
+        """Re-send the last command with a fresh timestamp, without asking the policy for a new one.
+
+        For the startle reflex. While the daemon pins the arm, a chunking policy that keeps being
+        asked for actions keeps advancing through its chunk, and when the pin lets go the arm jumps
+        to wherever the chunk has got to: on 2026-12-18 a 1 s freeze let the target run up to 331
+        counts (29 deg) ahead. So the rollout loop stops pulling actions while `startled`, which
+        stops the chunk's clock, and calls this instead to keep the daemon's 75 ms watchdog fed --
+        `hold_last_action_ms` alone would stop refreshing after its bound, and a freeze can be
+        longer than that.
+        """
+        with self._write_lock:
+            last = self._last_input
+            if last is None or self._shm_client is None:
+                return
+        self._write_input(**last)
+
     @property
     def is_calibrated(self) -> bool:
         return bool(self.calibration) and all(motor in self.calibration for motor in self.impedance_joints)
@@ -439,6 +466,7 @@ class SO101ImpedanceFollower(Robot):
 
         obs_dict["supply_decivolts"] = float(telemetry["supply_decivolts"])
         obs_dict["cerebellum_flags"] = float(telemetry["cerebellum_flags"])
+        self.startled = bool(telemetry["fault_flags"] & FAULT_STARTLE)
 
         for cam_key, cam in self.cameras.items():
             if getattr(cam, "use_rgb", True):

@@ -923,6 +923,45 @@ def test_episodic_records_once_per_interpolation_cycle():
     assert _recorded_actions(dataset) == [1.0, 2.0, 3.0, 4.0]
 
 
+def test_episodic_stops_the_policy_clock_while_the_robot_is_startled():
+    from lerobot.rollout import EpisodicStrategyConfig
+    from lerobot.rollout.strategies import EpisodicStrategy
+    from lerobot.utils.action_interpolator import ActionInterpolator
+
+    # Ticks 3-5 are startled (the daemon pins the arm). No action may be pulled from the policy
+    # then -- that is what keeps a chunk from running on and the arm from jumping on release --
+    # and the last command is kept alive instead. Recording resumes with the very next action.
+    ctx, dataset = _make_loop_ctx(fps=200.0, multiplier=1, num_ticks=8)
+    robot = ctx.hardware.robot_wrapper
+    robot.inner.startled = False
+    original = robot.get_observation.side_effect
+
+    def _get_observation():
+        obs = original()
+        robot.inner.startled = obs["m.pos"] in (3.0, 4.0, 5.0)
+        return obs
+
+    robot.get_observation.side_effect = _get_observation
+    strategy = EpisodicStrategy(EpisodicStrategyConfig())
+    strategy._engine = ctx.policy.inference
+    strategy._interpolator = ActionInterpolator(multiplier=1)
+
+    strategy._policy_loop(
+        ctx=ctx,
+        robot=robot,
+        events={"exit_early": False},
+        features=_LOOP_FEATURES,
+        timer=CycleTimer(200.0, 1),
+        control_time_s=10.0,
+        dataset=dataset,
+        single_task="task",
+    )
+
+    assert ctx.policy.inference.get_action.call_count == 5
+    assert robot.inner.hold_last_command.call_count == 3
+    assert _recorded_actions(dataset) == [1.0, 2.0, 3.0, 4.0, 5.0]
+
+
 def test_dagger_continuous_records_once_per_interpolation_cycle():
     from lerobot.rollout import DAggerStrategyConfig
     from lerobot.rollout.strategies import DAggerStrategy

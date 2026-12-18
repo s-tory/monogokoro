@@ -279,6 +279,21 @@ class EpisodicStrategy(RolloutStrategy):
             if self._handle_warmup(ctx.runtime.cfg.use_torch_compile, timer):
                 continue
 
+            # The startle reflex (so101_impedance_follower only): while the daemon pins the arm,
+            # stop the policy's clock -- no new action is pulled and no frame is recorded -- and
+            # only keep the last command alive. Otherwise a chunking policy runs on through its
+            # chunk and the arm jumps to wherever it got when the pin lets go. Duck-typed on
+            # purpose: no other robot has the attribute, and for them this is never true. `is True`
+            # rather than truthiness, so a stand-in object that answers every attribute cannot
+            # freeze the clock by accident.
+            inner = getattr(robot, "inner", robot)
+            if getattr(inner, "startled", False) is True:
+                with timer.section("send"):
+                    inner.hold_last_command()
+                timer.wait()
+                timestamp = time.perf_counter() - start_t
+                continue
+
             action_dict = send_next_action(obs_processed, obs, ctx, interpolator, timer)
 
             if action_dict is not None:

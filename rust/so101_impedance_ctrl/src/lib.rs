@@ -10,6 +10,9 @@ pub mod feetech;
 pub mod pontine;
 pub mod rt;
 pub mod shm;
+/// The startle reflex, the second brainstem nucleus after `pontine`: an onset in the Pacinian
+/// board's audio pins the arm joints for a moment. Off unless `--startle-port` is given.
+pub mod startle;
 /// Smooths jumps in the commanded target; next to the cerebellum because losing the cerebellum is
 /// what makes corrections jerky. See the module doc.
 pub mod superpose;

@@ -138,6 +138,9 @@ pub const FAULT_TENDON_INHIBITION: u32 = 1 << 5;
 /// spent three weeks reading under-voltage cut-outs as bus errors. A flag that cannot tell them
 /// apart would preserve exactly that confusion.
 pub const FAULT_SERVO_ERROR: u32 = 1 << 6;
+/// The startle reflex is holding the arm joints pinned this tick (`startle::Freeze`). Not an
+/// error: like [`FAULT_TENDON_INHIBITION`], it says the command on this tick is not the policy's.
+pub const FAULT_STARTLE: u32 = 1 << 7;
 /// Bit 0 of the Feetech status error byte. Named because it is the one this arm actually raises:
 /// on a 5 V supply the servos sit ~0.6 V above their own `Min_Voltage_Limit` of 4.0 V, and a
 /// joint lifting against gravity closes that gap. NOT confirmed against a primary protocol

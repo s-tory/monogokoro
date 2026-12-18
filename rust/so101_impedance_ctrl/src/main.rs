@@ -6,6 +6,7 @@
 //! prerequisites, and the top-level plan doc for the overall architecture.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use clap::Parser;
@@ -24,6 +25,7 @@ use so101_impedance_ctrl::feetech::{self, FeetechBus};
 use so101_impedance_ctrl::pontine;
 use so101_impedance_ctrl::rt;
 use so101_impedance_ctrl::shm::{self, ShmLayout, NUM_MOTORS};
+use so101_impedance_ctrl::startle;
 use so101_impedance_ctrl::superpose::Superposer;
 
 /// Motor IDs, matching `src/lerobot/robots/so_follower/so_follower.py`'s `Motor(id, "sts3215", ...)`
@@ -472,6 +474,41 @@ struct Cli {
     /// shutdown (Ctrl-C, SIGTERM, or the Shutdown command). Omit to start from zero every run.
     #[arg(long)]
     cerebellum_weights: Option<std::path::PathBuf>,
+
+    /// Serial port of the Pacinian-corpuscle board (`rust/pacinian_corpuscle`), e.g.
+    /// `/dev/ttyACM2`. Omit to run without it -- the daemon is then exactly what it was before
+    /// `startle` existed. Given alone, the board is only *measured*: the per-second summary carries
+    /// the loudest packet of each slot, and nothing moves the arm. See `startle.rs`.
+    #[arg(long)]
+    startle_port: Option<String>,
+
+    /// Packet peak, in dBFS on `--startle-channel`, at which a rising edge is a startle onset.
+    /// No default: the arm's own noise while the shoulder and elbow move has never been recorded,
+    /// so any number here would be invented. Measure with `--startle-port` alone first.
+    #[arg(long, allow_hyphen_values = true)]
+    startle_threshold_dbfs: Option<f32>,
+
+    /// Board slot the threshold reads: 0 = fingertip mic under silicone (M1), 1 = servo-case mic
+    /// (M2). 1 because claps on 2026-12-17 were 10-18 dB louder there.
+    #[arg(long, default_value_t = 1)]
+    startle_channel: usize,
+
+    /// If given, an onset also needs `--startle-channel` to be at least this many dB louder than
+    /// the other slot in the same packet. On 2026-12-18 the arm's own loud seconds were all touches,
+    /// where the fingertip (slot 0) was the louder one; claps were the other way round. No default:
+    /// that was per-second maxima of each slot, and the same-packet numbers have not been taken.
+    #[arg(long, allow_hyphen_values = true)]
+    startle_margin_db: Option<f32>,
+
+    /// How long the arm joints are pinned after an onset. 1000 because 300 was tried first on
+    /// 2026-12-18 and the operator could not see it with the arm moving at ~3-15 deg/s; 1000 was
+    /// seen. Chosen by eye, not derived.
+    #[arg(long, default_value_t = 1000)]
+    startle_freeze_ms: u64,
+
+    /// After a freeze ends, onsets are counted but ignored for this long. Picked, not measured.
+    #[arg(long, default_value_t = 1000)]
+    startle_refractory_ms: u64,
 }
 
 /// Set by the signal handler; the control loop leaves at the top of the next tick.
@@ -963,6 +1000,43 @@ fn main() {
     }
     let mut pontine = pontine::PontineRelay::new(args.cerebellum_context_tau_ms, context_override);
 
+    // The startle reflex: a reader thread for the Pacinian board, plus the freeze it can trigger.
+    // Off unless a port is given; measuring only unless a threshold is given too.
+    if args.startle_threshold_dbfs.is_some() && args.startle_port.is_none() {
+        panic!("--startle-threshold-dbfs needs --startle-port");
+    }
+    if args.startle_margin_db.is_some() && args.startle_threshold_dbfs.is_none() {
+        panic!("--startle-margin-db needs --startle-threshold-dbfs");
+    }
+    if args.startle_channel > 1 {
+        panic!("--startle-channel is 0 or 1");
+    }
+    let startle_shared = Arc::new(startle::Shared::new());
+    let startle_reader = args.startle_port.clone().map(|port| {
+        let detector = args
+            .startle_threshold_dbfs
+            .map(|t| startle::OnsetDetector::new(t, args.startle_channel, args.startle_margin_db));
+        match args.startle_threshold_dbfs {
+            Some(t) => log::warn!(
+                "startle reflex ON: a rising edge past {t} dBFS on slot {} (margin over the other \
+                 slot: {:?} dB) freezes the arm joints for {} ms, refractory {} ms",
+                args.startle_channel,
+                args.startle_margin_db,
+                args.startle_freeze_ms,
+                args.startle_refractory_ms
+            ),
+            None => log::info!("startle: measuring only (no --startle-threshold-dbfs)"),
+        }
+        startle::Reader::spawn(port, detector, startle_shared.clone())
+    });
+    let mut startle_freeze = startle::Freeze::new(
+        args.startle_freeze_ms,
+        args.startle_refractory_ms,
+        startle_shared.onsets.load(Ordering::Relaxed),
+    );
+    let mut startle_fired_reported = 0u32;
+    let mut startle_fired_logged = 0u32;
+
     let mut current_avgs: Vec<MovingAverage> = (0..NUM_MOTORS)
         .map(|_| MovingAverage::new(args.current_avg_window))
         .collect();
@@ -1316,6 +1390,43 @@ fn main() {
             None => target_pos,
         };
 
+        // Startle: pin the arm joints where they are for a moment. After the superposer, so the
+        // freeze is what the arm is actually commanded, and before the error is taken, so the
+        // cerebellum sees the freeze as part of the command rather than as an error to learn.
+        let (target_pos, startled) = startle_freeze.tick(
+            now_ns,
+            startle_shared.onsets.load(Ordering::Relaxed),
+            safe,
+            target_pos,
+            present_pos,
+        );
+        if let Some(r) = startle_freeze.take_finished() {
+            log::warn!(
+                "startle freeze ended mono_ns={now_ns}: {} ticks, arm drifted at most {:.1} counts \
+                 off the pinned pose, the policy's target had moved {:.1} counts away",
+                r.ticks,
+                r.max_drift,
+                r.policy_lead
+            );
+        }
+        if startle_freeze.fired != startle_fired_logged {
+            startle_fired_logged = startle_freeze.fired;
+            log::warn!("startle fired mono_ns={now_ns} (arm joints pinned)");
+        }
+        // A pinned joint is commanded to be still; a velocity target left in place would have D
+        // pushing it along the policy's path.
+        let target_vel: [f32; NUM_MOTORS] = if startled {
+            std::array::from_fn(|i| {
+                if i == startle::GRIPPER {
+                    target_vel[i]
+                } else {
+                    0.0
+                }
+            })
+        } else {
+            target_vel
+        };
+
         // The cerebellum's contribution, already clamped, slew-limited, masked to the configured
         // joints, and zeroed if this tick is unsafe or the thread has stopped publishing. Read
         // rather than computed: the control loop never waits on the GPU (see cerebellum/mod.rs).
@@ -1433,6 +1544,9 @@ fn main() {
         if tendon_inhibited {
             fault_flags |= shm::FAULT_TENDON_INHIBITION;
         }
+        if startled {
+            fault_flags |= shm::FAULT_STARTLE;
+        }
         // Drained once per tick, after every transaction this tick has made, so the flag means
         // "a servo complained while we were driving it" rather than "a servo complained once".
         // The bytes were already on the wire; nothing extra was asked of the bus to get them.
@@ -1503,6 +1617,32 @@ fn main() {
             if let Some(c) = cerebellum.as_ref() {
                 log::info!("{}", c.summarise());
             }
+            if startle_reader.is_some() {
+                let s = &startle_shared;
+                let [[a0, a1], [b0, b1]] = s.take_loudest();
+                let last = s.last_packet_ns.load(Ordering::Acquire);
+                let age_ms = if last == 0 {
+                    -1.0
+                } else {
+                    now_ns.saturating_sub(last) as f64 / 1e6
+                };
+                // One line a second: of this second's packets, the loudest on slot 0 and the
+                // loudest on slot 1, each with both slots' peaks from that same packet. The
+                // instrument for choosing a threshold and a margin. `fired` is new since the last
+                // line.
+                log::info!(
+                    "startle: mono_ns={now_ns} loudest0 [{a0:.1} {a1:.1}] loudest1 [{b0:.1} {b1:.1}] \
+                     dBFS | packets={} seq_gaps={} board_dropped={} last_packet_age_ms={age_ms:.0} \
+                     onsets={} fired={} suppressed={}",
+                    s.packets.load(Ordering::Relaxed),
+                    s.seq_gaps.load(Ordering::Relaxed),
+                    s.board_dropped.load(Ordering::Relaxed),
+                    s.onsets.load(Ordering::Relaxed),
+                    startle_freeze.fired - startle_fired_reported,
+                    startle_freeze.suppressed,
+                );
+                startle_fired_reported = startle_freeze.fired;
+            }
         }
         if elapsed < loop_period {
             std::thread::sleep(loop_period - elapsed);
@@ -1516,6 +1656,9 @@ fn main() {
     // Joins the cerebellum thread, which persists its weights on the way out. Deliberately after
     // the loop rather than in a `Drop`, so that a session's learning is only saved on an exit we
     // actually reached -- and so the log line about it lands before the process goes.
+    if let Some(r) = startle_reader {
+        r.stop();
+    }
     if let Some(c) = cerebellum.take() {
         c.stop();
     }

@@ -601,6 +601,67 @@ Building needs `glslc` on `PATH` (`sudo apt install glslc`); running needs only 
 (`mesa-vulkan-drivers`). The `.spv` blobs are compiled by `build.rs` rather than committed, so a
 shader edit cannot ship without its binary being rebuilt.
 
+## The startle reflex (brainstem)
+
+`src/startle.rs` is the second brainstem nucleus, after the pontine relay. In an animal the acoustic
+startle runs cochlear nucleus -> pontine reticular formation -> spinal cord (from memory, not
+re-checked), so it sits next to `pontine.rs` rather than in `control.rs`. The arm has no ears yet,
+so the input is borrowed from touch: the Pacinian-corpuscle board on the gripper
+([`rust/pacinian_corpuscle`](../pacinian_corpuscle/README.md)), whose servo-case mic (slot 1) is the
+one that hears the room.
+
+A reader thread parses the board's `PCv0` packets (8 ms each) and measures every one; the control
+loop only reads atomics, so an unplugged board never holds it up. With a threshold, a packet whose
+peak crosses it upward is an onset -- and with `--startle-margin-db`, only if slot 1 is also that
+much louder than the fingertip (slot 0) in the same packet, and an onset pins the **arm joints** to where they are for
+`--startle-freeze-ms`, after which onsets are ignored for `--startle-refractory-ms`. The gripper is
+left to the policy: pinning its target to its position would open the hand, because it holds by
+being commanded past where it can go. `FAULT_STARTLE` marks the frozen ticks, and the episodic
+rollout reads it to stop the policy's clock: no action is pulled and no frame recorded while it is
+set, only the last command kept alive. Without that the chunk ran on and the arm jumped when the pin
+let go. Each freeze logs how far the arm drifted off the pinned pose and how far the policy's target
+had moved away.
+
+```bash
+# measure only: one log line a second -- the loudest packet on each slot, with both slots' peaks
+# from that same packet
+--startle-port /dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_E8:3D:C1:95:CD:F4-if00
+# and the reflex, once a threshold has been measured
+--startle-threshold-dbfs <dBFS> --startle-margin-db <dB>
+```
+
+**The threshold and the margin have no defaults, on purpose.** On 2026-12-18 (SmolVLA 020000
+picking chips; one 118 s episode without claps, one 123 s episode with a clap about every 5 s; 8 ms
+peaks, per-second maxima):
+
+| slot 1                       | without claps | with claps |
+| ---------------------------- | ------------- | ---------- |
+| loudest second               | -13.4 dBFS    | -1.3 dBFS  |
+| seconds at or above -13 dBFS | 0             | 22         |
+| seconds at or above -10 dBFS | 0             | 15         |
+
+Every loud second without a clap was a touch, and in each the fingertip (slot 0) was louder than
+slot 1, up to -1.9 dBFS; claps put slot 1 up to 19 dB above slot 0. That is what the margin is for.
+But those were per-second maxima of each slot, not necessarily from the same packet, there is no
+record of when each clap happened, and there was one episode per condition in a fixed order -- so
+the same-packet summary is there to measure the margin before it is set.
+
+Then, the same day and setup, 60 s episodes (1 deg = 11.4 counts):
+
+| run                        | what happened                                                                                                                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| same-packet measurement    | no claps: loudest slot 1 -15.7 dBFS, a touch (fingertip 14 dB louder). Claps: nine, 6 s apart, slot 1 -14..-1 dBFS and 10-22 dB above the fingertip. Other loud seconds (touches, the arm lifting the plate): margin -4 and +1 |
+| `-15` / `8`, freeze 300 ms | fired 12 times, every one a clap second, none on touches. Not visible to the operator                                                                                                                                          |
+| freeze 1000 ms             | fired 5 times. Arm held to 1-18 counts; the policy's target ran 27-331 counts ahead, and the arm jumped on release                                                                                                             |
+| policy clock stopped too   | fired 10 times. Arm held to 1-13 counts; the target was 11-74 counts away at release (the tracking lag at onset, not a chunk running on). The operator saw the arm stop cleanly; the gripper kept moving                       |
+
+The gripper kept moving because it still has its last command and was on its way to it. One
+episode per condition, claps timed by hand, no record of each clap's time. The refractory default
+(1000 ms) is not measured.
+
+What is verified, 2026-12-18: the parser, levels, edge detector and freeze in
+`tests/startle_tests.rs`, the rollout's clock stop in `tests/test_rollout.py`, and the runs above.
+
 ## Protocol notes
 
 Feetech register addresses in `src/feetech.rs` mirror

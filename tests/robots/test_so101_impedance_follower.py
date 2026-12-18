@@ -679,3 +679,45 @@ def test_hold_rejects_a_non_positive_bound(bad):
         SO101ImpedanceFollower(
             SO101ImpedanceFollowerRobotConfig(shm_name="x", id="t", hold_last_action_ms=bad)
         )
+
+
+# --- startle: the rollout stops the policy's clock while the daemon pins the arm -------------
+
+
+def test_startled_follows_the_daemons_fault_bit(follower):
+    from lerobot.robots.so101_impedance_follower.shm_client import FAULT_STARTLE
+
+    robot, shm_mock = follower
+    telemetry = {
+        "timestamp_mono_ns": 0,
+        "present_pos": [2048.0] * 6,
+        "present_vel": [0.0] * 6,
+        "present_current_avg": [0.0] * 6,
+        "pwm_cmd": [0.0] * 6,
+        "ff_pwm": [0.0] * 6,
+        "cerebellum_flags": 0,
+        "fault_flags": FAULT_STARTLE | 1 << 5,
+        "supply_decivolts": 70,
+        "case_temp_c": 30,
+        "health_motor_id": 1,
+    }
+    shm_mock.read_output.return_value = telemetry
+    assert robot.startled is False
+    robot.get_observation()
+    assert robot.startled is True
+    shm_mock.read_output.return_value = {**telemetry, "fault_flags": 1 << 5}
+    robot.get_observation()
+    assert robot.startled is False
+
+
+def test_hold_last_command_resends_the_last_input_without_a_new_action():
+    shm_mock = _make_shm_mock()
+    robot = _connected_follower(shm_mock, hold_last_action_ms=None)
+    robot.hold_last_command()
+    assert shm_mock.write_input.call_count == 0, "nothing sent yet, nothing to hold"
+    robot.send_action(_zero_action(robot))
+    sent = shm_mock.write_input.call_args
+    robot.hold_last_command()
+    assert shm_mock.write_input.call_count == 2
+    assert shm_mock.write_input.call_args == sent
+    robot.disconnect()
