@@ -475,21 +475,23 @@ struct Cli {
     #[arg(long)]
     cerebellum_weights: Option<std::path::PathBuf>,
 
-    /// Serial port of the ears' board (`rust/cochlea`), e.g.
-    /// `/dev/ttyACM2`. Omit to run without it -- the daemon is then exactly what it was before
-    /// `startle` existed. Given alone, the board is only *measured*: the per-second summary carries
-    /// the loudest packet of each slot, and nothing moves the arm. See `startle.rs`.
+    /// Serial port of the ears' board (`rust/cochlea`). Give the `/dev/serial/by-id/usb-Espressif_*`
+    /// path: the `ttyACM` number changes with plug order and could land on the servo bus. Omit to
+    /// run without it -- the daemon is then exactly what it was before `startle` existed. Given
+    /// alone, the board is only *measured*: the per-second summary carries the loudest packet of
+    /// each slot, and nothing moves the arm. See `startle.rs`.
     #[arg(long)]
     startle_port: Option<String>,
 
     /// Packet peak, in dBFS on `--startle-channel`, at which a rising edge is a startle onset.
-    /// No default: the arm's own noise while the shoulder and elbow move has never been recorded,
-    /// so any number here would be invented. Measure with `--startle-port` alone first.
+    /// No default: it depends on where the mics are and how loud the arm is there. Measure with
+    /// `--startle-port` alone first. With the ears on 2026-12-21, -25 on slot 1 (daemon README).
     #[arg(long, allow_hyphen_values = true)]
     startle_threshold_dbfs: Option<f32>,
 
-    /// Board slot the threshold reads: 0 = fingertip mic under silicone (M1), 1 = servo-case mic
-    /// (M2). 1 because claps on 2026-12-17 were 10-18 dB louder there.
+    /// Board slot the threshold reads: 0 = left ear, 1 = right ear, as the arm sees it (2026-12-21).
+    /// Before the mics became ears, 0 was the fingertip and 1 the servo case, and 1 was chosen
+    /// because claps were 10-18 dB louder there. With ears, claps differ by 0.2-7 dB between sides.
     #[arg(long, default_value_t = 1)]
     startle_channel: usize,
 

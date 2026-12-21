@@ -609,9 +609,9 @@ re-checked), so it sits next to `pontine.rs` rather than in `control.rs`. The in
 board in [`rust/cochlea`](../cochlea/README.md) (in Japanese). It started as a touch sensor that did
 not work out: one mic in a gripper fingertip (slot 0), one on the gripper servo (slot 1), and the
 servo-side one heard the room. By 2026-12-21 both mics were on the wrist as ears, one behind each
-camera, 90 mm apart. **Every number in this section was taken with the old placement**, and the
-margin below was built for it: with two ears it compares left with right, which has not been
-measured. Which slot is which ear has not been tapped.
+camera, 90 mm apart. Slot 0 is the left ear and slot 1 the right, as the arm sees it (tap test,
+2026-12-21). The numbers for the ears are in "[With ears (2026-12-21)](#with-ears-2026-12-21)"; the
+tables before it were taken with the old placement, and the margin was built for that placement.
 
 A reader thread parses the board's `PCv0` packets (8 ms each) and measures every one; the control
 loop only reads atomics, so an unplugged board never holds it up. With a threshold, a packet whose
@@ -664,6 +664,27 @@ episode per condition, claps timed by hand, no record of each clap's time. The r
 
 What is verified, 2026-12-18: the parser, levels, edge detector and freeze in
 `tests/startle_tests.rs`, the rollout's clock stop in `tests/test_rollout.py`, and the runs above.
+
+### With ears (2026-12-21)
+
+Same setup as above (SmolVLA 020000 sync, bedroom, 120 s episodes), mics as ears. Claps are timed
+by the laptop's own microphone, recording on the same clock: an onset past -12 dBFS there (its
+median was -37 dBFS) is a clap. That closes the gap of 2026-12-18, where clap times were guessed
+from their period. Daemon numbers are per-second maxima of 8 ms packet peaks.
+
+| run                                    | what happened                                                                                                                                                                                    |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| measure only, no claps                 | the louder ear's loudest second -37.7 dBFS                                                                                                                                                       |
+| measure only, 17 claps ~7 s apart      | clap seconds -12.8..-1.1 dBFS on the louder ear (slot 1 alone -11.3..-0.4); every other second below -30. Left minus right on claps 0.2-7 dB, with claps from the front and both sides           |
+| reflex on, slot 1, -25 dBFS, no margin | 32 claps ~3.5 s apart, 31 fires, each 0.11-0.16 s from a clap on the laptop's clock, none without a clap. Arm held to 1-28 counts; target 7-117 counts away at release. The operator saw it stop |
+
+The ears sit far from anything the arm touches, so its own sound stays about 25 dB under a clap,
+and the margin is not used. -25 dBFS is the middle (in dB) of the smallest clap on slot 1 and the
+loudest own second, not a value chosen by a run. The one clap that did not fire came at 14:23:05,
+as the episode ended: a freeze needs a fresh command stream (`safe`), and there was none. The
+constant 0.11-0.16 s includes how late the laptop recording started, so it is not a latency. One
+episode per condition, in a fixed order; claps by one person's hands; nothing like a plate
+dropping happened.
 
 ### A flexion reflex was tried and dropped (2026-12-18)
 

@@ -23,7 +23,10 @@
 //!
 //! # What is not measured
 //!
-//! The threshold and the margin have no defaults. On 2026-12-18 (SmolVLA 020000 picking chips,
+//! The threshold and the margin have no defaults. With the ears (2026-12-21) the arm's own loudest
+//! second was -37.7 dBFS and claps -11.3 dBFS or louder on slot 1; -25 on slot 1 with no margin
+//! fired on 31 of 32 claps and nothing else (daemon README, "With ears"). The rest of this section
+//! is the old placement. On 2026-12-18 (SmolVLA 020000 picking chips,
 //! one 118 s episode without claps and one 123 s episode with a clap every ~5 s) the loudest
 //! second on slot 1 without claps was -13.4 dBFS, and no second reached -13; with claps 22 did.
 //! Every loud second without a clap was a touch, with the fingertip (slot 0) louder than slot 1;
@@ -65,7 +68,8 @@ pub struct Packet {
     pub dropped: u16,
     /// Slot 0 and slot 1 per frame. Slot 0 is the mic with SEL tied low, slot 1 the other one.
     /// Before the mics moved (by 2026-12-21) that was the fingertip (M1) and the servo case (M2),
-    /// settled by the tap test on 2026-12-10. Which ear each slot is now has not been tapped.
+    /// settled by the tap test on 2026-12-10. Since then slot 0 is the left ear and slot 1 the
+    /// right, as the arm sees it (tap test, 2026-12-21).
     pub frames: Vec<[i16; 2]>,
 }
 

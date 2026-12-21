@@ -220,8 +220,10 @@ them. A sound louder at the fingertip is taken as the arm's own touch and ignore
 
 By 2026-12-21 the two mics had moved to the wrist as ears, one behind each camera, 90 mm apart. Every
 number below was taken with the old placement, and "fingertip or servo, which is louder" does not
-carry over to two ears. The threshold for the new placement, and how to tell the arm's own sounds
-from the room's, have not been measured.
+carry over to two ears. Measured again, the arm's own loudest second at the ears was -37.7 dBFS,
+about 25 dB under a clap (-11.3 dBFS or louder), so the margin is dropped and the reflex fires past
+-25 dBFS on the right ear. With it on, 31 of 32 claps froze the arm and nothing else did (numbers in
+the daemon's README, "With ears").
 
 - The -15 dBFS threshold and 8 dB margin were measured on 2026-12-18 in the bedroom, clapping while
   SmolVLA ran pick-and-place. Nine claps reached -14..-1 dBFS on the servo side, 10-22 dB above the
