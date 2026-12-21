@@ -1,7 +1,9 @@
-//! Pacinian corpuscle v0, raw-audio mode: stream both ICS-43434 mics to the PC untouched.
+//! The ears (cochlea) v0, raw-audio mode: stream both ICS-43434 mics to the PC untouched.
 //!
-//! This is the "生音モード" of `README.md`, the first thing the bench needs: before any filter,
-//! envelope or slip event, check that the left and right channels are two different mics.
+//! Written on 2026-12-10 as the raw mode of a Pacinian corpuscle (a fingertip slip sensor), and
+//! unchanged since the mics moved to the wrist as ears (`README.md`). The only reader on the PC
+//! is the daemon's startle reflex (`rust/so101_impedance_ctrl/src/startle.rs`); the magic stays
+//! `PCv0` so the two keep matching.
 //!
 //! I2S master, Philips, 16 kHz, 2 slots x 32 bit (the ICS-43434 wants 64 SCK per WS frame and
 //! sends 24-bit two's complement, MSB first). 16 kHz is the mic's low-power mode

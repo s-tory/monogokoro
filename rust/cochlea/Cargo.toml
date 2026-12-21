@@ -1,11 +1,11 @@
 [package]
 edition      = "2024"
-name         = "pacinian_corpuscle"
+name         = "cochlea"
 rust-version = "1.95"
 version      = "0.1.0"
 
 [[bin]]
-name = "pacinian_corpuscle"
+name = "cochlea"
 path = "./src/bin/main.rs"
 
 [dependencies]

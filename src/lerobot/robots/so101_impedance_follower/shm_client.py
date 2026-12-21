@@ -104,7 +104,7 @@ _FAULT_NAMES: tuple[tuple[int, str], ...] = (
     ),
     (
         FAULT_STARTLE,
-        "startle (an onset in the Pacinian board's audio pinned the arm joints; the targets this "
+        "startle (an onset in the ears' audio pinned the arm joints; the targets this "
         "tick are the reflex's, the gripper still follows the policy)",
     ),
     (

@@ -566,7 +566,7 @@ default.extend-ignore-identifiers-re = [
     "OT_VALUE",
     "VanderBilt",
     "seperated_timestep",
-    "DOUT", # I2S data-out pin name on the ICS-43434 breakout (rust/pacinian_corpuscle)
+    "DOUT", # I2S data-out pin name on the ICS-43434 breakout (rust/cochlea)
     # Diffusers VAE configuration spelling.
     "temperal_downsample",
     "nd",  # einsum output axes "...nd" in the vendored FLUX 3 Action transformer

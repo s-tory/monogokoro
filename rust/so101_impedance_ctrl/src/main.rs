@@ -475,7 +475,7 @@ struct Cli {
     #[arg(long)]
     cerebellum_weights: Option<std::path::PathBuf>,
 
-    /// Serial port of the Pacinian-corpuscle board (`rust/pacinian_corpuscle`), e.g.
+    /// Serial port of the ears' board (`rust/cochlea`), e.g.
     /// `/dev/ttyACM2`. Omit to run without it -- the daemon is then exactly what it was before
     /// `startle` existed. Given alone, the board is only *measured*: the per-second summary carries
     /// the loudest packet of each slot, and nothing moves the arm. See `startle.rs`.
@@ -494,9 +494,10 @@ struct Cli {
     startle_channel: usize,
 
     /// If given, an onset also needs `--startle-channel` to be at least this many dB louder than
-    /// the other slot in the same packet. On 2026-12-18 the arm's own loud seconds were all touches,
-    /// where the fingertip (slot 0) was the louder one; claps were the other way round. No default:
-    /// that was per-second maxima of each slot, and the same-packet numbers have not been taken.
+    /// the other slot in the same packet. Built for the placement before the mics became ears
+    /// (fingertip in slot 0, servo case in slot 1), where the arm's own loud seconds were all
+    /// touches with the fingertip louder and claps the other way round. With both mics as ears it compares left with
+    /// right, which has not been measured. No default.
     #[arg(long, allow_hyphen_values = true)]
     startle_margin_db: Option<f32>,
 
@@ -1000,7 +1001,7 @@ fn main() {
     }
     let mut pontine = pontine::PontineRelay::new(args.cerebellum_context_tau_ms, context_override);
 
-    // The startle reflex: a reader thread for the Pacinian board, plus the freeze it can trigger.
+    // The startle reflex: a reader thread for the ears' board, plus the freeze it can trigger.
     // Off unless a port is given; measuring only unless a threshold is given too.
     if args.startle_threshold_dbfs.is_some() && args.startle_port.is_none() {
         panic!("--startle-threshold-dbfs needs --startle-port");

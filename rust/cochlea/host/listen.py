@@ -1,10 +1,10 @@
-"""Listen to the Pacinian corpuscle raw-audio stream (firmware: ../src/bin/main.rs).
+"""Listen to the ears' raw-audio stream (firmware: ../src/bin/main.rs).
 
 Prints the level of each I2S slot every 100 ms, so tapping one mic shows which slot it is.
 Optionally saves the stream as a 16 kHz stereo WAV for spectra.
 
-    conda run -n monogokoro python rust/pacinian_corpuscle/host/listen.py
-    conda run -n monogokoro python rust/pacinian_corpuscle/host/listen.py --wav tap.wav --seconds 20
+    conda run -n monogokoro python rust/cochlea/host/listen.py
+    conda run -n monogokoro python rust/cochlea/host/listen.py --wav tap.wav --seconds 20
 """
 
 import argparse

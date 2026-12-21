@@ -605,10 +605,13 @@ shader edit cannot ship without its binary being rebuilt.
 
 `src/startle.rs` is the second brainstem nucleus, after the pontine relay. In an animal the acoustic
 startle runs cochlear nucleus -> pontine reticular formation -> spinal cord (from memory, not
-re-checked), so it sits next to `pontine.rs` rather than in `control.rs`. The arm has no ears yet,
-so the input is borrowed from touch: the Pacinian-corpuscle board on the gripper
-([`rust/pacinian_corpuscle`](../pacinian_corpuscle/README.md)), whose servo-case mic (slot 1) is the
-one that hears the room.
+re-checked), so it sits next to `pontine.rs` rather than in `control.rs`. The input is the two-mic
+board in [`rust/cochlea`](../cochlea/README.md) (in Japanese). It started as a touch sensor that did
+not work out: one mic in a gripper fingertip (slot 0), one on the gripper servo (slot 1), and the
+servo-side one heard the room. By 2026-12-21 both mics were on the wrist as ears, one behind each
+camera, 90 mm apart. **Every number in this section was taken with the old placement**, and the
+margin below was built for it: with two ears it compares left with right, which has not been
+measured. Which slot is which ear has not been tapped.
 
 A reader thread parses the board's `PCv0` packets (8 ms each) and measures every one; the control
 loop only reads atomics, so an unplugged board never holds it up. With a threshold, a packet whose

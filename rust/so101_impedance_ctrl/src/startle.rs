@@ -2,9 +2,11 @@
 //!
 //! In an animal the acoustic startle runs cochlear nucleus -> caudal pontine reticular nucleus ->
 //! spinal cord, which is why it lives next to `pontine` and not in `control`: it is brainstem,
-//! not spinal. (Anatomy from memory, not re-checked against a source on 2026-12-18.) This arm has
-//! no ears yet, so the input is borrowed from touch: the Pacinian-corpuscle board on the gripper
-//! (`rust/pacinian_corpuscle`), whose servo-side mic (slot 1) is the one that hears a room.
+//! not spinal. (Anatomy from memory, not re-checked against a source on 2026-12-18.) The input is
+//! the two-mic board in `rust/cochlea`. It started as a touch sensor that did not work out: one
+//! mic in a gripper fingertip (slot 0), one on the gripper servo (slot 1), and the servo-side one
+//! heard the room. By 2026-12-21 both mics were on the wrist, one behind each camera, 90 mm apart.
+//! Every number below was taken with the old placement.
 //!
 //! # What it does
 //!
@@ -46,7 +48,7 @@ use std::time::Duration;
 
 use crate::shm::NUM_MOTORS;
 
-/// Packet magic written by `rust/pacinian_corpuscle/src/bin/main.rs`.
+/// Packet magic written by `rust/cochlea/src/bin/main.rs`.
 pub const MAGIC: &[u8; 4] = b"PCv0";
 const HEADER_BYTES: usize = 12;
 /// More frames than this in one packet is a corrupted header, not a packet. The firmware sends
@@ -61,8 +63,9 @@ pub struct Packet {
     pub seq: u32,
     /// DMA restarts on the board so far; each one lost audio.
     pub dropped: u16,
-    /// Slot 0 and slot 1 per frame. Slot 0 is the mic with SEL tied low (fingertip, M1), slot 1
-    /// the servo-case mic (M2) -- settled by the tap test on 2026-12-10, not by this code.
+    /// Slot 0 and slot 1 per frame. Slot 0 is the mic with SEL tied low, slot 1 the other one.
+    /// Before the mics moved (by 2026-12-21) that was the fingertip (M1) and the servo case (M2),
+    /// settled by the tap test on 2026-12-10. Which ear each slot is now has not been tapped.
     pub frames: Vec<[i16; 2]>,
 }
 
@@ -174,7 +177,10 @@ pub fn levels(frames: &[[i16; 2]]) -> [Level; 2] {
 /// is not news after its first packet, and counting every loud packet as a fresh onset would make
 /// the reflex's refractory period the only thing standing between a held tone and a frozen arm.
 ///
-/// The margin exists because of what the 2026-12-18 run showed (SmolVLA picking, one episode
+/// The margin was built for the old placement (see the module doc). With two ears on the wrist it
+/// compares left with right, and no number for that has been taken.
+///
+/// It exists because of what the 2026-12-18 run showed (SmolVLA picking, one episode
 /// without claps and one with): every second in which the servo-case mic (slot 1) got loud
 /// *without* a clap was a second in which the fingertip (slot 0) was louder still -- the arm
 /// touching the chip or the plate. Claps went the other way, slot 1 up to 19 dB above slot 0. Those
@@ -213,8 +219,9 @@ impl OnsetDetector {
 }
 
 /// Per-slot: the peaks of both slots, `[slot0, slot1]`, in the packet that was loudest on that
-/// slot since the summary last took it. Pairs from the *same packet*, so a clap (servo side
-/// louder) and a touch (fingertip louder) can be told apart afterwards.
+/// slot since the summary last took it. Pairs from the *same packet*, so the two slots can be
+/// compared afterwards (with the old placement: a clap, servo side louder, from a touch,
+/// fingertip louder).
 pub type Loudest = [[f32; 2]; 2];
 
 /// What the reader thread publishes. Every field is an atomic, so the control loop never takes a
@@ -333,7 +340,7 @@ fn run(port: &str, mut detector: Option<OnsetDetector>, shared: &Shared, stop: &
             .open()
         {
             Ok(s) => {
-                log::info!("startle: reading the Pacinian board on {port}");
+                log::info!("startle: reading the ears (rust/cochlea) on {port}");
                 open_failed_logged = false;
                 s
             }

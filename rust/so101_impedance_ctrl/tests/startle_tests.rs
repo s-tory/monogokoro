@@ -3,7 +3,7 @@ use so101_impedance_ctrl::startle::{
     levels, Freeze, OnsetDetector, PacketParser, Shared, GRIPPER, SILENCE_DBFS,
 };
 
-/// A packet laid out the way `rust/pacinian_corpuscle/src/bin/main.rs` writes one.
+/// A packet laid out the way `rust/cochlea/src/bin/main.rs` writes one.
 fn packet(seq: u32, dropped: u16, frames: &[[i16; 2]]) -> Vec<u8> {
     let mut p = Vec::new();
     p.extend_from_slice(b"PCv0");
