@@ -212,18 +212,16 @@ adds two context channels from the policy layer to the end of the mossy fibres.
 
 ### The startle reflex: a clap freezes the arm for a moment
 
-A board with one mic under the fingertip silicone and one on the servo case
-(photos and circuit in [`rust/cochlea`](rust/cochlea/README.md), in Japanese) is read by a daemon thread every 8 ms. When
-the servo-side mic crosses a threshold upward and is louder than the fingertip in the same instant, the
-arm joints (not the gripper) are pinned where they are for 1 s, and the policy's chunk clock stops with
-them. A sound louder at the fingertip is taken as the arm's own touch and ignored.
+Two ear mics, one behind each wrist camera, 90 mm apart (photos and circuit in
+[`rust/cochlea`](rust/cochlea/README.md), in Japanese), are read by a daemon thread every 8 ms. When the
+right ear crosses -25 dBFS upward, the arm joints (not the gripper) are pinned where they are for 1 s, and
+the policy's chunk clock stops with them. At the ears the arm's own loudest second was -37.7 dBFS, about
+25 dB under a clap (-11.3 dBFS or louder). With the reflex on (2026-12-21), 31 of 32 claps froze the arm
+and nothing else did (numbers in the daemon's README, "With ears").
 
-By 2026-12-21 the two mics had moved to the wrist as ears, one behind each camera, 90 mm apart. Every
-number below was taken with the old placement, and "fingertip or servo, which is louder" does not
-carry over to two ears. Measured again, the arm's own loudest second at the ears was -37.7 dBFS,
-about 25 dB under a clap (-11.3 dBFS or louder), so the margin is dropped and the reflex fires past
--25 dBFS on the right ear. With it on, 31 of 32 claps froze the arm and nothing else did (numbers in
-the daemon's README, "With ears").
+On 2026-12-18 the same two mics sat under the fingertip silicone and on the servo case, and a freeze
+needed the servo side past the threshold and louder than the fingertip in the same instant (louder at
+the fingertip meant the arm's own touch). The numbers below are from that placement.
 
 - The -15 dBFS threshold and 8 dB margin were measured on 2026-12-18 in the bedroom, clapping while
   SmolVLA ran pick-and-place. Nine claps reached -14..-1 dBFS on the servo side, 10-22 dB above the
