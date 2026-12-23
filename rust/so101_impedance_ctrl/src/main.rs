@@ -503,10 +503,12 @@ struct Cli {
     #[arg(long, allow_hyphen_values = true)]
     startle_margin_db: Option<f32>,
 
-    /// How long the arm joints are pinned after an onset. 1000 because 300 was tried first on
-    /// 2026-12-18 and the operator could not see it with the arm moving at ~3-15 deg/s; 1000 was
-    /// seen. Chosen by eye, not derived.
-    #[arg(long, default_value_t = 1000)]
+    /// How long the arm joints are pinned after an onset. 300 was tried first on 2026-12-18 and
+    /// the operator could not see it with the arm moving at ~3-15 deg/s; 1000 was seen, but on
+    /// 2026-12-23 the operator asked for 2000 because 1 s was still hard to read as a reaction.
+    /// Chosen by eye, not derived; every run so far (2026-12-18, 2026-12-21) used 1000, and 2000
+    /// has not been run on the arm yet.
+    #[arg(long, default_value_t = 2000)]
     startle_freeze_ms: u64,
 
     /// After a freeze ends, onsets are counted but ignored for this long. Picked, not measured.

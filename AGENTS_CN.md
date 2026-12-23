@@ -96,29 +96,9 @@ MONOGOKORO 的使命是“试着赋予 AI 身体，直到物萌生出心”。�
   实例（日期不明，首次写入 2026-09-16）：给本地 Qwen 的不是中文译文而是日文原文，它对不上的地方正好就是错的地方。它建议把措辞提升一个档次，作为中文是对的，在这里是错的（读者不是本领域的人）。
 - **指标在跟上人的盲评判断之前，不要相信。** 最小加加速度模型，是靠寻找与人已经看到的东西相吻合的量而找到的。眼睛在先，数字来验证。比较要盲评展示，只留下跟随选择的指标。窗口长度不同的两个问题，就给两个数字。
 
-## 技术栈
-
-Python 3.12+ · PyTorch（本机用 XPU）· Hugging Face（datasets、Hub、accelerate）· draccus（配置／CLI）· Rust（实时守护进程、`cargo`、PREEMPT_RT 内核）· Vulkan compute／经 `glslc` 的 GLSL（小脑）· miniforge
-
-## 开发环境
-
-```bash
-git lfs install && git lfs pull             # 测试数据
-```
-
-环境是 miniforge 的 `monogokoro`，搭建方法见 [`SETUP_XPU.md`](./SETUP_XPU.md)。运行 Python 用 `conda run -n monogokoro python ...`，不要用裸的 `python` 或 `pip`。
-
-## 主要命令
-
-```bash
-conda run -n monogokoro python -m pytest tests -svv --maxfail=10   # 全部测试
-DEVICE=cuda make test-end-to-end                      # 全部端到端测试
-conda run -n monogokoro pre-commit run --all-files   # lint＋格式化（ruff、typos、bandit 等）
-```
-
 ## 结构
 
-各层的列表，以及每一层模仿的生物，见 [`README_CN.md`](./README_CN.md) 里的表。层还会继续增加，所以这里不放列表。守护进程一侧（反射、小脑、脑桥核）在 `rust/so101_impedance_ctrl/`，Python 一侧在 `src/lerobot/robots/so101_impedance_follower/`。构建和主机准备见守护进程自己的 README 和 [`PREEMPT_RT.md`](./rust/so101_impedance_ctrl/PREEMPT_RT.md)。
+各层的列表，以及每一层模仿的生物，见 [`README_CN.md`](./README_CN.md) 里的表。层还会继续增加，所以这里不放列表。守护进程一侧（反射、小脑、脑桥核）在 `rust/so101_impedance_ctrl/`，Python 一侧在 `src/lerobot/robots/so101_impedance_follower/`。构建和主机准备见守护进程自己的 README 和 [`PREEMPT_RT.md`](./rust/so101_impedance_ctrl/PREEMPT_RT.md)。运行 Python 用 `conda run -n monogokoro python ...`，不要用裸的 `python` 或 `pip`（环境搭建见 [`SETUP_XPU.md`](./SETUP_XPU.md)，测试和 pre-commit 见 [`CONTRIBUTING.md`](./CONTRIBUTING.md)）。
 
 **各层相遇的地方是数据集的 schema**，那里的不一致会在离原因很远的地方出错。列的正本是 `so101_impedance_follower.py` 里的 `observation_features` 和 `action_features`。在这台机器人上训练的策略期待其中全部的列，所以改了列，就和旧数据集、旧策略对不上了。电流、PWM 和电源是守护进程的原始单位，没有换算。
 

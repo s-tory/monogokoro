@@ -35,8 +35,9 @@
 //! `--startle-port` and no threshold is the instrument: the per-second summary carries, for the
 //! loudest packet on each slot, both slots' peaks from that same packet.
 //!
-//! The freeze default (1000 ms) was chosen by eye: 300 ms fired at every clap on 2026-12-18 and
-//! could not be seen. The refractory default is neither measured nor derived.
+//! The freeze default (2000 ms since 2026-12-23) is chosen by eye: 300 ms fired at every clap on
+//! 2026-12-18 and could not be seen, 1000 ms was seen but still hard to read as a reaction. All the
+//! runs recorded so far used 1000 ms. The refractory default is neither measured nor derived.
 //!
 //! A freeze only holds the daemon's side. A chunking policy that keeps being asked for actions
 //! runs on through its chunk meanwhile, and the arm jumps when the pin lets go -- up to 29 deg

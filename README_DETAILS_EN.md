@@ -77,7 +77,7 @@ Each gripper jaw wears a 2 mm silicone finger cot (the kind sold for cracked ski
 Rimikuru's finger support), with a natural-rubber finger cot with grip dots over it.
 
 Soft fingertips also make the gripper's sense of touch finer. After contact only the commanded position
-moves on while the real one stops, so the reflex's output `K × error` stands for grip force. A soft
+moves on while the real one stops, so the reflex's output `K × error` stands for grip force: one scalar per finger, with no idea where on the finger. A soft
 fingertip spreads the same range of force over more encoder counts (what the flexure in a load cell is
 for). **How much finer it got on this arm has not been measured.** The candidate that could eat the whole
 effect is the gearbox's static friction.
@@ -214,8 +214,8 @@ adds two context channels from the policy layer to the end of the mossy fibres.
 
 Two ear mics, one behind each wrist camera, 90 mm apart (photos and circuit in
 [`rust/cochlea`](rust/cochlea/README.md), in Japanese), are read by a daemon thread every 8 ms. When the
-right ear crosses -25 dBFS upward, the arm joints (not the gripper) are pinned where they are for 1 s, and
-the policy's chunk clock stops with them. At the ears the arm's own loudest second was -37.7 dBFS, about
+right ear crosses -25 dBFS upward, the arm joints (not the gripper) are pinned where they are for 2 s, and
+the policy's chunk clock stops with them (2 s since 2026-12-23; every number below was taken at 1 s). At the ears the arm's own loudest second was -37.7 dBFS, about
 25 dB under a clap (-11.3 dBFS or louder). With the reflex on (2026-12-21), 31 of 32 claps froze the arm
 and nothing else did (numbers in the daemon's README, "With ears").
 
@@ -275,6 +275,8 @@ Values where the documentation or intuition was wrong, settled on this machine.
 | iGPU compute queues   | **1**                                            | one queue family, one queue, shared with drawing the screen. No CPU isolation can slot compute between compositor frames                      |
 | cerebellum step       | 307 µs mean (idle), **2969 µs max (under load)** | the max barely moves with layer size: submission jitter, not compute                                                                          |
 | ACT forward pass      | **30 ms** (bf16), 44 ms (fp32)                   | iGPU, two cameras at 480x640. 16 ms with one camera: vision dominates. `examples/load_igpu_with_act.py`                                       |
+
+<a name="wrist-stereo"></a>
 
 <p align="center">
   <img src="media/readme/wrist_stereo.jpg" width="420"
@@ -388,15 +390,6 @@ on slightly loose (an impression from handling them; no A/B on tightness).
 A natural-rubber finger cot now goes over them. Whether the rubber lasts longer has not had time to show.
 The deadband, the gains and the contact response were all measured with the fingertips on, so material
 life was an axis nobody was measuring.
-
-### Touch has no where and no slip
-
-The soft fingertips turn grip force into encoder counts: one scalar per finger, reaching the reflex at
-400 Hz. The fingertip mic (2026-12) gives loudness every 8 ms, but all it is used for is the startle
-reflex telling a clap from a touch. Where on the finger the contact is, it cannot say. A slip was audible
-with the arm still, but with the arm moving its own noise was 15-20 dB louder (2026-12-18, numbers in the mic
-README's test plan), so a slip reflex was dropped. The wrist cameras can see
-that something **has** slipped, at about 30 Hz, but not the start of it.
 
 ### The mossy fibres bound what can be learned
 

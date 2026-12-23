@@ -617,7 +617,7 @@ A reader thread parses the board's `PCv0` packets (8 ms each) and measures every
 loop only reads atomics, so an unplugged board never holds it up. With a threshold, a packet whose
 peak crosses it upward is an onset -- and with `--startle-margin-db`, only if slot 1 is also that
 much louder than the fingertip (slot 0) in the same packet, and an onset pins the **arm joints** to where they are for
-`--startle-freeze-ms`, after which onsets are ignored for `--startle-refractory-ms`. The gripper is
+`--startle-freeze-ms` (2000 by default since 2026-12-23; every run below used 1000), after which onsets are ignored for `--startle-refractory-ms`. The gripper is
 left to the policy: pinning its target to its position would open the hand, because it holds by
 being commanded past where it can go. `FAULT_STARTLE` marks the frozen ticks, and the episodic
 rollout reads it to stop the policy's clock: no action is pulled and no frame recorded while it is

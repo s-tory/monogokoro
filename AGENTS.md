@@ -96,29 +96,9 @@ MONOGOKORO のミッションは「AIに身体を与えてみる　物に心が�
   実例（日付不明、初出 2026-09-16）：ローカルの Qwen に中国語の訳文ではなく元の日本語を渡したら、食い違った所がそのまま誤りの場所だった。言い回しを格上げしろという助言は中国語として正しく、ここでは間違いだった（読者は専門外）。
 - **指標は、人の盲検判断を追うまで信じない。** 最小躍度モデルは、人がもう見ていたものに一致する量を探して見つかった。目が先で、数字はそれを検証する。比較は盲検で見せ、選択に追従した指標だけ残す。窓の長さが違う二つの問いには、数字を二つ出す。
 
-## 技術スタック
-
-Python 3.12+ · PyTorch（このリグでは XPU）· Hugging Face（datasets、Hub、accelerate）· draccus（設定／CLI）· Rust（リアルタイムデーモン、`cargo`、PREEMPT_RT カーネル）· Vulkan compute／`glslc` 経由の GLSL（小脳）· miniforge
-
-## 開発環境
-
-```bash
-git lfs install && git lfs pull             # テスト用データ
-```
-
-環境は miniforge の `monogokoro`。作り方は [`SETUP_XPU.md`](./SETUP_XPU.md)。Python は生の `python` や `pip` ではなく `conda run -n monogokoro python ...` で走らせる。
-
-## 主なコマンド
-
-```bash
-conda run -n monogokoro python -m pytest tests -svv --maxfail=10   # 全テスト
-DEVICE=cuda make test-end-to-end                      # 全 E2E テスト
-conda run -n monogokoro pre-commit run --all-files   # lint＋整形（ruff、typos、bandit など）
-```
-
 ## 構成
 
-層の一覧と、それぞれが真似している生物は [`README.md`](./README.md) の表にある。層はこれからも増えるので、ここには一覧を置かない。コードはデーモン側（反射・小脳・橋核）が `rust/so101_impedance_ctrl/`、Python 側が `src/lerobot/robots/so101_impedance_follower/`。ビルドとホストの準備はデーモン自身の README と [`PREEMPT_RT.md`](./rust/so101_impedance_ctrl/PREEMPT_RT.md)。
+層の一覧と、それぞれが真似している生物は [`README.md`](./README.md) の表にある。層はこれからも増えるので、ここには一覧を置かない。コードはデーモン側（反射・小脳・橋核）が `rust/so101_impedance_ctrl/`、Python 側が `src/lerobot/robots/so101_impedance_follower/`。ビルドとホストの準備はデーモン自身の README と [`PREEMPT_RT.md`](./rust/so101_impedance_ctrl/PREEMPT_RT.md)。 Python は生の `python` や `pip` ではなく `conda run -n monogokoro python ...` で走らせる（環境の作り方は [`SETUP_XPU.md`](./SETUP_XPU.md)、テストと pre-commit は [`CONTRIBUTING.md`](./CONTRIBUTING.md)）。
 
 **層どうしが出会うのはデータセットのスキーマ**で、そこでの食い違いは原因から遠い所で落ちる。列の正本は `so101_impedance_follower.py` の `observation_features` と `action_features`。このロボットで学習したポリシーはその全部を期待するので、列を変えると古いデータセットや古いポリシーとは噛み合わなくなる。電流・PWM・電源はデーモンの生の単位で、換算していない。
 

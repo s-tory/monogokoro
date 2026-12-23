@@ -96,29 +96,9 @@ One premise (tory, 2026-09-16): **there is only the long way.** What looked like
   Case (date unknown; first written 2026-09-16): given the original Japanese rather than the Chinese translation, the local Qwen's disagreements fell exactly on the errors. Its advice to elevate the register was right as Chinese and wrong here (the readers are outside the field).
 - **Do not trust a metric until it tracks blind human judgement.** The minimum-jerk model was found by searching for a quantity that matched what people already saw. The eye comes first; the number verifies it. Show comparisons blind and keep only the metrics that follow the choices. Two questions with different window lengths get two numbers.
 
-## Tech Stack
-
-Python 3.12+ · PyTorch (XPU on this rig) · Hugging Face (datasets, Hub, accelerate) · draccus (config/CLI) · Rust (the real-time daemon, `cargo`, PREEMPT_RT kernel) · Vulkan compute / GLSL via `glslc` (the cerebellum) · miniforge
-
-## Development Setup
-
-```bash
-git lfs install && git lfs pull             # Test data
-```
-
-The environment is miniforge's `monogokoro`; how it is built is in [`SETUP_XPU.md`](./SETUP_XPU.md). Run Python as `conda run -n monogokoro python ...`, not raw `python` or `pip`.
-
-## Key Commands
-
-```bash
-conda run -n monogokoro python -m pytest tests -svv --maxfail=10   # All tests
-DEVICE=cuda make test-end-to-end                      # All E2E tests
-conda run -n monogokoro pre-commit run --all-files   # Lint + format (ruff, typos, bandit, etc.)
-```
-
 ## Architecture
 
-The list of layers, and the biology each one copies, is the table in [`README_EN.md`](./README_EN.md). Layers keep being added, so no list is kept here. The daemon side (reflex, cerebellum, pontine relay) is `rust/so101_impedance_ctrl/`; the Python side is `src/lerobot/robots/so101_impedance_follower/`. Building and host preparation are in the daemon's own README and [`PREEMPT_RT.md`](./rust/so101_impedance_ctrl/PREEMPT_RT.md).
+The list of layers, and the biology each one copies, is the table in [`README_EN.md`](./README_EN.md). Layers keep being added, so no list is kept here. The daemon side (reflex, cerebellum, pontine relay) is `rust/so101_impedance_ctrl/`; the Python side is `src/lerobot/robots/so101_impedance_follower/`. Building and host preparation are in the daemon's own README and [`PREEMPT_RT.md`](./rust/so101_impedance_ctrl/PREEMPT_RT.md). Run Python as `conda run -n monogokoro python ...`, not raw `python` or `pip` (the environment is built per [`SETUP_XPU.md`](./SETUP_XPU.md); tests and pre-commit are in [`CONTRIBUTING.md`](./CONTRIBUTING.md)).
 
 **The layers meet at the dataset schema**, and a mismatch there fails far from its cause. The canonical columns are `observation_features` and `action_features` in `so101_impedance_follower.py`. A policy trained on this robot expects all of them, so changing the columns breaks it against older datasets and older policies. Current, PWM and supply are in the daemon's raw units, unconverted.
 
