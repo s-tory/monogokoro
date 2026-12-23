@@ -617,7 +617,7 @@ A reader thread parses the board's `PCv0` packets (8 ms each) and measures every
 loop only reads atomics, so an unplugged board never holds it up. With a threshold, a packet whose
 peak crosses it upward is an onset -- and with `--startle-margin-db`, only if slot 1 is also that
 much louder than the fingertip (slot 0) in the same packet, and an onset pins the **arm joints** to where they are for
-`--startle-freeze-ms` (2000 by default since 2026-12-23; every run below used 1000), after which onsets are ignored for `--startle-refractory-ms`. The gripper is
+`--startle-freeze-ms` (2000 by default since 2026-12-23; the runs below used 1000 unless the table says otherwise), after which onsets are ignored for `--startle-refractory-ms`. The gripper is
 left to the policy: pinning its target to its position would open the hand, because it holds by
 being commanded past where it can go. `FAULT_STARTLE` marks the frozen ticks, and the episodic
 rollout reads it to stop the policy's clock: no action is pulled and no frame recorded while it is
@@ -672,11 +672,12 @@ by the laptop's own microphone, recording on the same clock: an onset past -12 d
 median was -37 dBFS) is a clap. That closes the gap of 2026-12-18, where clap times were guessed
 from their period. Daemon numbers are per-second maxima of 8 ms packet peaks.
 
-| run                                    | what happened                                                                                                                                                                                    |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| measure only, no claps                 | the louder ear's loudest second -37.7 dBFS                                                                                                                                                       |
-| measure only, 17 claps ~7 s apart      | clap seconds -12.8..-1.1 dBFS on the louder ear (slot 1 alone -11.3..-0.4); every other second below -30. Left minus right on claps 0.2-7 dB, with claps from the front and both sides           |
-| reflex on, slot 1, -25 dBFS, no margin | 32 claps ~3.5 s apart, 31 fires, each 0.11-0.16 s from a clap on the laptop's clock, none without a clap. Arm held to 1-28 counts; target 7-117 counts away at release. The operator saw it stop |
+| run                                    | what happened                                                                                                                                                                                     |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| measure only, no claps                 | the louder ear's loudest second -37.7 dBFS                                                                                                                                                        |
+| measure only, 17 claps ~7 s apart      | clap seconds -12.8..-1.1 dBFS on the louder ear (slot 1 alone -11.3..-0.4); every other second below -30. Left minus right on claps 0.2-7 dB, with claps from the front and both sides            |
+| reflex on, slot 1, -25 dBFS, no margin | 32 claps ~3.5 s apart, 31 fires, each 0.11-0.16 s from a clap on the laptop's clock, none without a clap. Arm held to 1-28 counts; target 7-117 counts away at release. The operator saw it stop  |
+| reflex on, freeze 2000 ms (2026-12-23) | 15 fires, each 2.000-2.002 s on the daemon's clock (781-794 ticks: overruns). Arm held to 2-12 counts; target 6.5-111 counts away at release. Claps not timed. The operator found 2 s easy to see |
 
 The ears sit far from anything the arm touches, so its own sound stays about 25 dB under a clap,
 and the margin is not used. -25 dBFS is the middle (in dB) of the smallest clap on slot 1 and the

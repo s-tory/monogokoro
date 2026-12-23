@@ -506,8 +506,8 @@ struct Cli {
     /// How long the arm joints are pinned after an onset. 300 was tried first on 2026-12-18 and
     /// the operator could not see it with the arm moving at ~3-15 deg/s; 1000 was seen, but on
     /// 2026-12-23 the operator asked for 2000 because 1 s was still hard to read as a reaction.
-    /// Chosen by eye, not derived; every run so far (2026-12-18, 2026-12-21) used 1000, and 2000
-    /// has not been run on the arm yet.
+    /// Chosen by eye, not derived. The runs of 2026-12-18 and 2026-12-21 used 1000; on 2026-12-23 one
+    /// 120 s episode at 2000 fired 15 times and the operator found it easy to see.
     #[arg(long, default_value_t = 2000)]
     startle_freeze_ms: u64,
 
