@@ -25,7 +25,7 @@
 //!
 //! The other direction carries the hunger LED (D10/GPIO10 -> 1 kOhm -> LED -> GND, lit on high):
 //! two bytes, `b'L'` then a stage, repeated about once a second by the daemon
-//! (`rust/so101_impedance_ctrl/src/hypothalamus.rs`).
+//! (`rust/so101_impedance_ctrl/src/hypothalamus/`).
 //!
 //! | stage | LED |
 //! |---|---|

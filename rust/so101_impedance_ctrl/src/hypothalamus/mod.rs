@@ -21,7 +21,7 @@
 //! a full round of that the state starts over.
 //!
 //! The thresholds have no default. They need a discharge curve of this pack under this arm's usual
-//! load, which has not been taken; the values in use on 2026-12-24 (`hypothalamus/README.md`) are a
+//! load, which has not been taken; the values in use on 2026-12-24 (`README.md` here) are a
 //! guess from how lithium-ion cells generally run down.
 
 use std::collections::VecDeque;

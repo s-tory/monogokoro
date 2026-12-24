@@ -64,6 +64,6 @@ D10（GPIO10）→ 1kΩ → LED の足の長いほう → 短いほう → GND�
 
 点灯と点滅は「デーモンが生きている」ことも意味する。PC が読むのをやめるとファームは送信で待ち続けるので、点滅と時間切れはタイマー割り込みで動かす。配線の確認は、デーモンを止めて `conda run -n monogokoro python host/led.py 1`。
 
-何 V でどの段階になるかと、アームの動きは [視床下部の README](../so101_impedance_ctrl/hypothalamus/README.md)。
+何 V でどの段階になるかと、アームの動きは [視床下部の README](../so101_impedance_ctrl/src/hypothalamus/README.md)。
 
 16kHz はマイクの低消費電力モード（データシートで 6.25〜18.75kHz）に入る。高性能モードは 23〜51.6kHz。データシートの周波数特性は 60Hz〜20kHz。
