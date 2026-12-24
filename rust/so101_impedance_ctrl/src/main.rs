@@ -486,7 +486,7 @@ struct Cli {
 
     /// Supply volts, as the servos read them at rest, at or below which the arm is hungry, starving
     /// and exhausted, e.g. `H,S,E`. Shown on the LED of the ears' board, so it needs
-    /// `--startle-port`. Moves nothing without `--rest-pose`. No default: see `hypothalamus.rs`.
+    /// `--startle-port`. Moves nothing without `--rest-pose`. No default: see `src/hypothalamus/`.
     #[arg(long, value_parser = hypothalamus::parse_thresholds)]
     hunger_volts: Option<[f32; 3]>,
 
