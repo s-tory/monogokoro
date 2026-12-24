@@ -1600,6 +1600,56 @@ def test_episodic_writes_the_salience_of_each_saved_episode(tmp_path, key_tag, e
     assert read_salience(tmp_path) == expected
 
 
+def test_episodic_ends_the_session_when_the_arm_is_exhausted(tmp_path):
+    """The battery runs out at tick 4: the episode is tagged `x` and the run stops."""
+    from lerobot.rollout import EpisodicStrategyConfig
+    from lerobot.rollout.strategies import EpisodicStrategy
+    from lerobot.utils.action_interpolator import ActionInterpolator
+    from lerobot.utils.salience import read_salience
+
+    events = {"stop_recording": False, "exit_early": False, "rerecord_episode": False, "salience": None}
+    ctx, dataset = _make_loop_ctx(fps=200.0, multiplier=1, num_ticks=8)
+    dataset.root = tmp_path
+    robot = ctx.hardware.robot_wrapper
+    robot.inner.exhausted = False
+    original = robot.get_observation.side_effect
+
+    def _get_observation():
+        obs = original()
+        robot.inner.exhausted = obs["m.pos"] >= 4.0
+        return obs
+
+    robot.get_observation.side_effect = _get_observation
+    ctx.runtime.cfg.dataset = SimpleNamespace(
+        single_task="task",
+        episode_time_s=10.0,
+        reset_time_s=0.0,
+        num_episodes=3,
+        push_to_hub=False,
+        tags=None,
+        private=False,
+    )
+    saves = {"n": 0}
+
+    def _save():
+        saves["n"] += 1
+        if saves["n"] > 1:
+            raise ValueError("empty buffer")
+        dataset.num_episodes += 1
+
+    dataset.save_episode.side_effect = _save
+    strategy = EpisodicStrategy(EpisodicStrategyConfig())
+    strategy._engine = ctx.policy.inference
+    strategy._interpolator = ActionInterpolator(multiplier=1)
+    strategy._events = events
+
+    strategy.run(ctx)
+
+    assert read_salience(tmp_path) == ["x"]
+    assert len(_recorded_actions(dataset)) == 3
+    robot.inner.wait_until_limp.assert_called_once_with()
+
+
 def test_widen_to_checkpoint_passes_every_scalar_when_the_checkpoint_was_trained_on_them():
     """A policy trained on a 26-wide state (positions + telemetry) must not be fed 6 positions.
 

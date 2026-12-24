@@ -162,6 +162,7 @@ from lerobot.teleoperators import (  # noqa: F401
 )
 from lerobot.utils.constants import ACTION, OBS_STR
 from lerobot.utils.cycle_timer import CycleTimer
+from lerobot.utils.exhaustion import end_if_exhausted
 from lerobot.utils.feature_utils import build_dataset_frame, combine_feature_dicts
 from lerobot.utils.import_utils import register_third_party_plugins
 from lerobot.utils.keyboard_input import init_keyboard_listener
@@ -285,6 +286,10 @@ def record_loop(
         with timer.section("observe"):
             # Get robot observation
             obs = robot.get_observation()
+
+        # monogokoro: out of battery -- during the reset too, so no further episode starts.
+        if end_if_exhausted(robot, events):
+            break
 
         with timer.section("process_obs"):
             # Applies a pipeline to the raw robot observation, default is IdentityProcessor

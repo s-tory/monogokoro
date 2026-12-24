@@ -31,6 +31,7 @@ from ..robot import Robot
 from ..utils import ensure_safe_goal_position
 from .config_so101_impedance_follower import SO101ImpedanceFollowerRobotConfig
 from .shm_client import (
+    FAULT_EXHAUSTED,
     FAULT_STARTLE,
     NUM_CONTEXT,
     CommandKind,
@@ -111,6 +112,9 @@ class SO101ImpedanceFollower(Robot):
         # `get_observation`. Read by the rollout loop to stop the policy's clock -- see
         # `hold_last_command`.
         self.startled = False
+        # True once the battery ran out (`FAULT_EXHAUSTED`), as of the last `get_observation`. Read by
+        # the recording loops to end the session -- see `lerobot.utils.exhaustion`.
+        self.exhausted = False
         self._hold_stop = threading.Event()
         self._hold_thread: threading.Thread | None = None
         if config.hold_last_action_ms is not None and not config.hold_last_action_ms > 0:
@@ -389,6 +393,25 @@ class SO101ImpedanceFollower(Robot):
                 return
         self._write_input(**last)
 
+    def wait_until_limp(self, timeout_s: float = 5.0) -> bool:
+        """Keep the last command alive while the daemon takes an exhausted arm to its rest pose.
+
+        The daemon goes limp at once if its client falls silent on the way, which would drop the arm
+        from wherever it is. Limp is read as the drive of every motor staying at zero for 0.1 s: one
+        zero can be a joint crossing its target. The way back takes the daemon 3 s; the timeout only
+        has to be longer than that. Returns whether the arm was seen limp.
+        """
+        deadline = time.monotonic() + timeout_s
+        zeros = 0
+        while time.monotonic() < deadline:
+            self.hold_last_command()
+            zeros = zeros + 1 if not any(self._shm().read_output()["pwm_cmd"]) else 0
+            if zeros * self._HOLD_PERIOD_S >= 0.1:
+                return True
+            time.sleep(self._HOLD_PERIOD_S)
+        logger.warning(f"{self} still driven {timeout_s:.0f} s after running out of battery.")
+        return False
+
     @property
     def is_calibrated(self) -> bool:
         return bool(self.calibration) and all(motor in self.calibration for motor in self.impedance_joints)
@@ -472,6 +495,7 @@ class SO101ImpedanceFollower(Robot):
         obs_dict["supply_decivolts"] = float(telemetry["supply_decivolts"])
         obs_dict["cerebellum_flags"] = float(telemetry["cerebellum_flags"])
         self.startled = bool(telemetry["fault_flags"] & FAULT_STARTLE)
+        self.exhausted = bool(telemetry["fault_flags"] & FAULT_EXHAUSTED)
 
         for cam_key, cam in self.cameras.items():
             if getattr(cam, "use_rgb", True):

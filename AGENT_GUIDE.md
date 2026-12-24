@@ -272,7 +272,8 @@ at that moment, not a property of the frames.
 The tags land in `salience.txt` beside the dataset, one line per episode in recording order.
 An episode that runs out the clock with no key pressed is written `?`, which states that
 nobody judged it. A key pressed during the reset that follows only ends the reset; it does not
-tag the episode before it. With `--play_sounds=false` nothing announces the reset, so the
+tag the episode before it. If the battery runs out ([hunger](rust/so101_impedance_ctrl/src/hypothalamus/README.md),
+Japanese), the episode is kept, tagged `x`, and the session ends once the arm is limp. With `--play_sounds=false` nothing announces the reset, so the
 terminal's `Reset the environment` line is the only sign of it. How training should use the tags
 is not settled yet.
 

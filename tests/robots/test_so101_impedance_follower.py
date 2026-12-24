@@ -710,6 +710,53 @@ def test_startled_follows_the_daemons_fault_bit(follower):
     assert robot.startled is False
 
 
+def test_exhausted_follows_the_daemons_fault_bit(follower):
+    from lerobot.robots.so101_impedance_follower.shm_client import FAULT_EXHAUSTED
+
+    robot, shm_mock = follower
+    assert robot.exhausted is False
+    shm_mock.read_output.return_value = {
+        "timestamp_mono_ns": 0,
+        "present_pos": [2048.0] * 6,
+        "present_vel": [0.0] * 6,
+        "present_current_avg": [0.0] * 6,
+        "pwm_cmd": [0.0] * 6,
+        "ff_pwm": [0.0] * 6,
+        "cerebellum_flags": 0,
+        "fault_flags": FAULT_EXHAUSTED,
+        "supply_decivolts": 61,
+        "case_temp_c": 30,
+        "health_motor_id": 1,
+    }
+    robot.get_observation()
+    assert robot.exhausted is True
+    assert robot.startled is False
+
+
+def test_wait_until_limp_keeps_the_command_alive_until_the_drive_is_off():
+    """The daemon drops the arm where it is if its client goes quiet on the way back."""
+    shm_mock = _make_shm_mock()
+    robot = _connected_follower(shm_mock, hold_last_action_ms=None)
+    robot.send_action(_zero_action(robot))
+    moving = {**shm_mock.read_output.return_value, "pwm_cmd": [0.0, 50.0, 0.0, 0.0, 0.0, 0.0]}
+    limp = {**moving, "pwm_cmd": [0.0] * 6}
+    # One zero read between two moving ones is a joint crossing its target, not the end.
+    shm_mock.read_output.side_effect = [moving, limp, moving] + [limp] * 50
+    sent = shm_mock.write_input.call_count
+    assert robot.wait_until_limp(timeout_s=5.0) is True
+    assert shm_mock.write_input.call_count - sent >= 4
+    robot.disconnect()
+
+
+def test_wait_until_limp_gives_up_after_its_timeout():
+    shm_mock = _make_shm_mock()
+    robot = _connected_follower(shm_mock, hold_last_action_ms=None)
+    robot.send_action(_zero_action(robot))
+    shm_mock.read_output.return_value = {**shm_mock.read_output.return_value, "pwm_cmd": [50.0] * 6}
+    assert robot.wait_until_limp(timeout_s=0.05) is False
+    robot.disconnect()
+
+
 def test_hold_last_command_resends_the_last_input_without_a_new_action():
     shm_mock = _make_shm_mock()
     robot = _connected_follower(shm_mock, hold_last_action_ms=None)

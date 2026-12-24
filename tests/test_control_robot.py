@@ -332,6 +332,51 @@ def test_a_key_during_the_reset_does_not_relabel_the_episode(tmp_path):
     assert read_salience(tmp_path / "record") == [GOOD]
 
 
+@pytest.mark.parametrize("phase, tags, frames", [("episode", ["x"], 2), ("reset", ["?"], 3)])
+def test_an_exhausted_arm_ends_the_session(tmp_path, phase, tags, frames):
+    """The battery runs out: the episode is kept and tagged `x`, and no further one starts.
+
+    Running out during the reset ends the session too, without relabelling the episode before it.
+    """
+    from lerobot.utils.salience import read_salience
+    from tests.mocks.mock_robot import MockRobot
+
+    real_get_observation = MockRobot.get_observation
+    calls = {"n": 0}
+    waits = []
+
+    def get_observation(self):
+        calls["n"] += 1
+        # An episode is 3 frames (0.1 s at 30 fps), so call 5 is inside the first reset.
+        self.exhausted = calls["n"] >= (3 if phase == "episode" else 5)
+        return real_get_observation(self)
+
+    cfg = RecordConfig(
+        robot=MockRobotConfig(),
+        dataset=DatasetRecordConfig(
+            repo_id=DUMMY_REPO_ID,
+            single_task="Dummy task",
+            root=tmp_path / "record",
+            num_episodes=3,
+            episode_time_s=0.1,
+            reset_time_s=0.5,
+            push_to_hub=False,
+        ),
+        teleop=MockTeleopConfig(),
+        play_sounds=False,
+    )
+    with (
+        patch.object(MockRobot, "get_observation", get_observation),
+        patch.object(MockRobot, "wait_until_limp", lambda self: waits.append(1), create=True),
+    ):
+        dataset = record(cfg)
+
+    assert dataset.meta.total_episodes == 1
+    assert dataset.meta.total_frames == frames
+    assert read_salience(tmp_path / "record") == tags
+    assert waits == [1], "the arm must be seen all the way down before the session closes"
+
+
 def test_lekiwi_keyboard_cli_drives_the_base_and_holds_the_arm() -> None:
     cfg = draccus.parse(
         TeleoperateConfig,

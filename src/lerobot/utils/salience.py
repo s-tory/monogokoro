@@ -36,6 +36,10 @@ visit, which is the thing behaviour cloning is worst at; a give-up ends somewher
 wants the policy to arrive. Neither is discarded here -- discarding cannot be undone, and
 the tag lets that choice be made later, against a measurement instead of a guess.
 
+One case writes ``GAVE_UP`` without a key: the arm running out of battery (see
+``lerobot.utils.exhaustion``). It is the arm that stopped trying then, and the episode ends the
+same way, with the task not done.
+
 Two further tags cover the cases where no judgement was given. They are kept distinct
 from ``ORDINARY`` for exactly that reason -- folding them into it would be inventing a
 judgement nobody made:

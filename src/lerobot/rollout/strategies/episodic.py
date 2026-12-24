@@ -46,6 +46,7 @@ from lerobot.robots import episode_ended
 from lerobot.teleoperators import Teleoperator
 from lerobot.utils.constants import ACTION, OBS_STR
 from lerobot.utils.cycle_timer import CycleTimer
+from lerobot.utils.exhaustion import end_if_exhausted
 from lerobot.utils.feature_utils import build_dataset_frame
 from lerobot.utils.keyboard_input import init_keyboard_listener
 from lerobot.utils.robot_utils import precise_sleep
@@ -291,6 +292,11 @@ class EpisodicStrategy(RolloutStrategy):
 
             with timer.section("observe"):
                 obs = robot.get_observation()
+
+            # monogokoro: out of battery. As in lerobot_record.py.
+            if end_if_exhausted(robot, events):
+                break
+
             with timer.section("process_obs"):
                 obs_processed = self._process_observation_and_notify(ctx.processors, obs)
 
@@ -367,6 +373,9 @@ class EpisodicStrategy(RolloutStrategy):
                 break
 
             obs = robot.get_observation()
+
+            if end_if_exhausted(robot, events):
+                break
 
             if teleop is not None:
                 act = teleop.get_action()
