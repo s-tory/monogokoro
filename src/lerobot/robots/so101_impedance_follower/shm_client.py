@@ -78,6 +78,10 @@ FAULT_SERVO_ERROR = 1 << 6
 # `--startle-threshold-dbfs`). Not an error: the command on this tick is the reflex's, not the
 # policy's. Mirrors shm.rs's FAULT_STARTLE.
 FAULT_STARTLE = 1 << 7
+# The battery ran out: the daemon is taking the arm to its rest pose, or has let it go limp there. Stays
+# set until the daemon restarts, and targets sent meanwhile are ignored. Mirrors shm.rs's
+# FAULT_EXHAUSTED.
+FAULT_EXHAUSTED = 1 << 8
 
 # Bits of the Feetech status error byte. bit0 is the one this arm raises. How much room there is
 # above the servos' own Min_Voltage_Limit of 4.0 V is a property of the supply, not of the arm:
@@ -106,6 +110,11 @@ _FAULT_NAMES: tuple[tuple[int, str], ...] = (
         FAULT_STARTLE,
         "startle (an onset in the ears' audio pinned the arm joints; the targets this "
         "tick are the reflex's, the gripper still follows the policy)",
+    ),
+    (
+        FAULT_EXHAUSTED,
+        "exhausted (the battery ran out: the arm is returning to its rest pose or already limp; "
+        "charge the pack and restart the daemon)",
     ),
     (
         FAULT_POS_LIMIT,

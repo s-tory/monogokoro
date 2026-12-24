@@ -44,8 +44,8 @@
 //! after a 1 s freeze. The rollout loop therefore stops pulling actions while `FAULT_STARTLE` is
 //! set (`SO101ImpedanceFollower.startled`, `rollout/strategies/episodic.py`).
 
-use std::io::Read;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::io::{Read, Write};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -242,6 +242,11 @@ pub struct Shared {
     pub seq_gaps: AtomicU32,
     /// The board's own `dropped` counter, as last reported.
     pub board_dropped: AtomicU32,
+    /// The hunger LED's stage byte (`hypothalamus::Stage::led_byte`), and a count the control loop
+    /// bumps each time it stands by that stage. The thread sends once per bump and never on its
+    /// own, so a control loop that has hung lets the board's LED time out, like a dead daemon.
+    pub led_stage: AtomicU8,
+    pub led_beats: AtomicU32,
     /// [`Loudest`], packed: high 32 bits the peak on the slot this entry ranks by, low 32 the other
     /// slot's peak in the same packet, both as f32 bits. Taken with `swap`.
     loudest: [AtomicU64; 2],
@@ -264,6 +269,12 @@ impl Shared {
             a.store(EMPTY, Ordering::Relaxed);
         }
         s
+    }
+
+    /// Ask for the LED to show `stage` for now. Called by the control loop once a second.
+    pub fn show_stage(&self, stage: u8) {
+        self.led_stage.store(stage, Ordering::Relaxed);
+        self.led_beats.fetch_add(1, Ordering::Release);
     }
 
     /// Fold one packet's levels into the running maxima.
@@ -338,6 +349,8 @@ fn run(port: &str, mut detector: Option<OnsetDetector>, shared: &Shared, stop: &
     let mut parser = PacketParser::new();
     let mut last_seq: Option<u32> = None;
     let mut open_failed_logged = false;
+    let mut sent_beats = 0u32;
+    let mut write_failed_logged = false;
     let mut buf = [0u8; 4096];
     while !stop.load(Ordering::Relaxed) {
         let mut serial = match serialport::new(port, 115_200)
@@ -359,6 +372,18 @@ fn run(port: &str, mut detector: Option<OnsetDetector>, shared: &Shared, stop: &
             }
         };
         while !stop.load(Ordering::Relaxed) {
+            let beats = shared.led_beats.load(Ordering::Acquire);
+            if beats != sent_beats {
+                sent_beats = beats;
+                let cmd = [b'L', shared.led_stage.load(Ordering::Relaxed)];
+                // Not a reason to stop hearing: the LED is the lesser half of this port.
+                if let Err(e) = serial.write_all(&cmd) {
+                    if !write_failed_logged {
+                        log::warn!("hunger LED: write to {port} failed: {e} (logged once)");
+                        write_failed_logged = true;
+                    }
+                }
+            }
             let n = match serial.read(&mut buf) {
                 Ok(0) => continue,
                 Ok(n) => n,

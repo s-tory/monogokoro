@@ -22,6 +22,7 @@ use so101_impedance_ctrl::control::{
     wrapped_delta, MovingAverage, PositionFrame, PositionGate, TravelEnvelope,
 };
 use so101_impedance_ctrl::feetech::{self, FeetechBus};
+use so101_impedance_ctrl::hypothalamus;
 use so101_impedance_ctrl::pontine;
 use so101_impedance_ctrl::rt;
 use so101_impedance_ctrl::shm::{self, ShmLayout, NUM_MOTORS};
@@ -482,6 +483,18 @@ struct Cli {
     /// each slot, and nothing moves the arm. See `startle.rs`.
     #[arg(long)]
     startle_port: Option<String>,
+
+    /// Supply volts, as the servos read them at rest, at or below which the arm is hungry, starving
+    /// and exhausted, e.g. `H,S,E`. Shown on the LED of the ears' board, so it needs
+    /// `--startle-port`. Moves nothing without `--rest-pose`. No default: see `hypothalamus.rs`.
+    #[arg(long, value_parser = hypothalamus::parse_thresholds)]
+    hunger_volts: Option<[f32; 3]>,
+
+    /// Where the arm goes, over 3 s, before it goes limp for good when `--hunger-volts` says
+    /// exhausted: raw encoder counts of motors 1-5, read with the arm already lying limp there
+    /// (that is what makes it a pose it will not fall from). Specific to this arm and its servos.
+    #[arg(long, value_parser = hypothalamus::parse_rest_pose)]
+    rest_pose: Option<[f32; hypothalamus::ARM]>,
 
     /// Packet peak, in dBFS on `--startle-channel`, at which a rising edge is a startle onset.
     /// No default: it depends on where the mics are and how loud the arm is there. Measure with
@@ -1010,6 +1023,16 @@ fn main() {
     if args.startle_threshold_dbfs.is_some() && args.startle_port.is_none() {
         panic!("--startle-threshold-dbfs needs --startle-port");
     }
+    if args.hunger_volts.is_some() && args.startle_port.is_none() {
+        panic!("--hunger-volts needs --startle-port");
+    }
+    if args.rest_pose.is_some() && args.hunger_volts.is_none() {
+        panic!("--rest-pose needs --hunger-volts");
+    }
+    let mut hunger = args.hunger_volts.map(hypothalamus::Hypothalamus::new);
+    let mut exhausted = false;
+    let mut retreat = args.rest_pose.map(hypothalamus::Retreat::new);
+    let mut retreat_logged = hypothalamus::RetreatPhase::Idle;
     if args.startle_margin_db.is_some() && args.startle_threshold_dbfs.is_none() {
         panic!("--startle-margin-db needs --startle-threshold-dbfs");
     }
@@ -1398,7 +1421,7 @@ fn main() {
         // Startle: pin the arm joints where they are for a moment. After the superposer, so the
         // freeze is what the arm is actually commanded, and before the error is taken, so the
         // cerebellum sees the freeze as part of the command rather than as an error to learn.
-        let (target_pos, startled) = startle_freeze.tick(
+        let (mut target_pos, startled) = startle_freeze.tick(
             now_ns,
             startle_shared.onsets.load(Ordering::Relaxed),
             safe,
@@ -1420,7 +1443,7 @@ fn main() {
         }
         // A pinned joint is commanded to be still; a velocity target left in place would have D
         // pushing it along the policy's path.
-        let target_vel: [f32; NUM_MOTORS] = if startled {
+        let mut target_vel: [f32; NUM_MOTORS] = if startled {
             std::array::from_fn(|i| {
                 if i == startle::GRIPPER {
                     target_vel[i]
@@ -1431,6 +1454,34 @@ fn main() {
         } else {
             target_vel
         };
+
+        // Out of battery: the way back to the rest pose replaces the targets (after the startle
+        // freeze, which it overrides), then the tick counts as unsafe for good.
+        let phase;
+        (target_pos, phase) = match retreat.as_mut() {
+            Some(r) => r.tick(
+                now_ns,
+                exhausted,
+                safe,
+                target_pos,
+                present_pos,
+                &homing_offsets,
+            ),
+            None => (target_pos, hypothalamus::RetreatPhase::Idle),
+        };
+        if phase != retreat_logged {
+            retreat_logged = phase;
+            if let Some(r) = retreat.as_ref() {
+                log::warn!(
+                    "exhausted mono_ns={now_ns}: {phase:?}, counts off the rest pose {:.0?}",
+                    r.off_rest(&present_pos)
+                );
+            }
+        }
+        if phase == hypothalamus::RetreatPhase::Returning {
+            target_vel[..hypothalamus::ARM].fill(0.0);
+        }
+        let safe = safe && phase != hypothalamus::RetreatPhase::Limp;
 
         // The cerebellum's contribution, already clamped, slew-limited, masked to the configured
         // joints, and zeroed if this tick is unsafe or the thread has stopped publishing. Read
@@ -1552,6 +1603,9 @@ fn main() {
         if startled {
             fault_flags |= shm::FAULT_STARTLE;
         }
+        if phase != hypothalamus::RetreatPhase::Idle {
+            fault_flags |= shm::FAULT_EXHAUSTED;
+        }
         // Drained once per tick, after every transaction this tick has made, so the flag means
         // "a servo complained while we were driving it" rather than "a servo complained once".
         // The bytes were already on the wire; nothing extra was asked of the bus to get them.
@@ -1607,9 +1661,20 @@ fn main() {
             // the number means anything: an idle rail says nothing about a supply that cannot hold
             // up two joints carrying the arm's weight.
             health_motor = (health_motor + 1) % NUM_MOTORS;
-            if let Some((volts, temp)) =
-                read_supply_and_temperature(&mut bus, MOTOR_IDS[health_motor])
-            {
+            let health = read_supply_and_temperature(&mut bus, MOTOR_IDS[health_motor]);
+            if let Some(h) = hunger.as_mut() {
+                let stage = h.push(health.map(|(volts, _)| volts));
+                exhausted = stage == Some(hypothalamus::Stage::Exhausted);
+                startle_shared.show_stage(
+                    h.shown()
+                        .map_or(hypothalamus::LED_OFF, hypothalamus::Stage::led_byte),
+                );
+                log::info!(
+                    "hunger: {stage:?}, resting {:?} x0.1 V",
+                    h.resting_decivolts()
+                );
+            }
+            if let Some((volts, temp)) = health {
                 health_volts = volts;
                 health_temp = temp;
                 health_id = MOTOR_IDS[health_motor] as u32;

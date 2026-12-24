@@ -141,6 +141,9 @@ pub const FAULT_SERVO_ERROR: u32 = 1 << 6;
 /// The startle reflex is holding the arm joints pinned this tick (`startle::Freeze`). Not an
 /// error: like [`FAULT_TENDON_INHIBITION`], it says the command on this tick is not the policy's.
 pub const FAULT_STARTLE: u32 = 1 << 7;
+/// The battery ran out: the arm is on its way to the rest pose, or already limp there
+/// (`hypothalamus::Retreat`). Stays set until the daemon restarts; the client's targets are ignored.
+pub const FAULT_EXHAUSTED: u32 = 1 << 8;
 /// Bit 0 of the Feetech status error byte. Named because it is the one this arm actually raises:
 /// on a 5 V supply the servos sit ~0.6 V above their own `Min_Voltage_Limit` of 4.0 V, and a
 /// joint lifting against gravity closes that gap. NOT confirmed against a primary protocol

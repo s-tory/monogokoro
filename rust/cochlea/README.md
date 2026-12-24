@@ -1,6 +1,6 @@
 # 聴覚（蝸牛）
 
-アームの耳。I2S の MEMS マイク（ICS-43434）2 個と XIAO ESP32-C3 で、2ch の生音を USB で PC に流す。今の使い道は、デーモンの驚愕反射（大きな音で腕が一瞬止まる）だけ。反射の側の説明と数字は、デーモンの README の「[The startle reflex (brainstem)](../so101_impedance_ctrl/README.md#the-startle-reflex-brainstem)」にある。
+アームの耳。I2S の MEMS マイク（ICS-43434）2 個と XIAO ESP32-C3 で、2ch の生音を USB で PC に流す。音の使い道は、デーモンの驚愕反射（大きな音で腕が一瞬止まる）だけ。空腹 LED もこのボードに付ける（下の「空腹 LED」）。反射の側の説明と数字は、デーモンの README の「[The startle reflex (brainstem)](../so101_impedance_ctrl/README.md#the-startle-reflex-brainstem)」にある。
 
 このボードは、グリッパーの滑りを聞く触覚（パチニ小体）として 2026-12-07 に始めた。2026-12-18 に、腕が動くと滑りの音が雑音に 15〜20 dB 埋もれると測って、滑り反射は見送った。基板もファームも作り直さずに、マイクを耳の位置へ移した。そのときの記録は [`unsolved_trials/pacinian_corpuscle`](../../unsolved_trials/pacinian_corpuscle/README.md) にある。
 
@@ -40,7 +40,7 @@
 
 ## ファームウェア（XIAO ESP32-C3、Rust）
 
-`src/bin/main.rs` は生音モードだけ。16 kHz、ステレオで、両スロットを 16 bit に丸めて 128 フレーム（8 ms）ごとに 1 パケット送る。パケットの形はファームの先頭のコメントにあり、デーモンの `startle.rs` がそれを読む。パケットの印 `PCv0` はパチニ小体（Pacinian corpuscle）の頭文字のままにしてある。変えるとデーモンと噛み合わなくなるため。
+`src/bin/main.rs` は、音については生音モードだけ。16 kHz、ステレオで、両スロットを 16 bit に丸めて 128 フレーム（8 ms）ごとに 1 パケット送る。パケットの形はファームの先頭のコメントにあり、デーモンの `startle.rs` がそれを読む。パケットの印 `PCv0` はパチニ小体（Pacinian corpuscle）の頭文字のままにしてある。変えるとデーモンと噛み合わなくなるため。
 
 ```bash
 cd rust/cochlea && cargo build --release
@@ -50,5 +50,20 @@ conda run -n monogokoro python host/listen.py --wav tap.wav --seconds 20
 ```
 
 `cargo run` の既定ランナーは `--monitor` 付きで、ポートを掴んでバイナリを文字として流すので使わない。どちらのスロットがどのマイクかはファームでは決めず、指で叩いて決める。
+
+### 空腹 LED
+
+D10（GPIO10）→ 1kΩ → LED の足の長いほう → 短いほう → GND。デーモンが `--hunger-volts` で決めた段階を毎秒 1 回送る。
+
+| 段階                                    | LED                       |
+| --------------------------------------- | ------------------------- |
+| 空腹でない                              | 点灯                      |
+| 空腹                                    | 1.5 秒点いて 1.5 秒消える |
+| はらぺこ                                | 0.3 秒点いて 0.3 秒消える |
+| もう動けない、または指示が 3 秒途切れた | 消灯                      |
+
+点灯と点滅は「デーモンが生きている」ことも意味する。PC が読むのをやめるとファームは送信で待ち続けるので、点滅と時間切れはタイマー割り込みで動かす。配線の確認は、デーモンを止めて `conda run -n monogokoro python host/led.py 1`。
+
+何 V でどの段階になるかと、アームの動きは [視床下部の README](../so101_impedance_ctrl/hypothalamus/README.md)。
 
 16kHz はマイクの低消費電力モード（データシートで 6.25〜18.75kHz）に入る。高性能モードは 23〜51.6kHz。データシートの周波数特性は 60Hz〜20kHz。
