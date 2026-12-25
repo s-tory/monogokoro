@@ -144,6 +144,9 @@ pub const FAULT_STARTLE: u32 = 1 << 7;
 /// The battery ran out: the arm is on its way to the rest pose, or already limp there
 /// (`hypothalamus::Retreat`). Stays set until the daemon restarts; the client's targets are ignored.
 pub const FAULT_EXHAUSTED: u32 = 1 << 8;
+/// A person stopped the arm (`stop::Stop`): it is held where it was, or kept limp if it was limp, and
+/// the client's targets are ignored. Stays set after it is let go until the client's next command.
+pub const FAULT_STOPPED: u32 = 1 << 9;
 /// Bit 0 of the Feetech status error byte. Named because it is the one this arm actually raises:
 /// on a 5 V supply the servos sit ~0.6 V above their own `Min_Voltage_Limit` of 4.0 V, and a
 /// joint lifting against gravity closes that gap. NOT confirmed against a primary protocol

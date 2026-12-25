@@ -208,3 +208,23 @@ fn the_led_shows_from_the_first_reading_without_settling_the_stage() {
     assert_eq!(feed(&mut h, 80, WINDOW), Some(Stage::Full));
     assert_eq!(h.shown(), Some(Stage::Full));
 }
+
+#[test]
+fn a_stop_on_the_way_back_starts_it_over_instead_of_letting_the_clock_run_out() {
+    use so101_impedance_ctrl::hypothalamus::{Retreat, RetreatPhase};
+    let mut r = Retreat::new([1000.0; 5]);
+    let offsets = [Some(0.0); 6];
+    let at = [2000.0; 6];
+    let (_, phase) = r.tick(0, true, true, at, at, &offsets);
+    assert_eq!(phase, RetreatPhase::Returning);
+    r.interrupt();
+    assert_eq!(r.phase(), RetreatPhase::Idle);
+    // A minute later, let go: from where the arm is, not straight to limp.
+    let (target, phase) = r.tick(60_000_000_000, true, true, at, at, &offsets);
+    assert_eq!(phase, RetreatPhase::Returning);
+    assert_eq!(target, at);
+    // Limp is final; a stop does not bring the torque back.
+    r.tick(70_000_000_000, true, true, at, at, &offsets);
+    r.interrupt();
+    assert_eq!(r.phase(), RetreatPhase::Limp);
+}

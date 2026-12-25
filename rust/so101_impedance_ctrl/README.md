@@ -250,6 +250,27 @@ arm folded at rest on the 7.4 V supply: `kill -9` on a hand-started daemon left 
 `Torque_Enable = 1`; `systemctl kill -s SIGKILL` on the unit had them at 0 within 23 ms, read back
 from a separate process and confirmed by hand. A kill with duty on the joints has not been tried.
 
+### Stopping the arm without dropping it
+
+```bash
+target/release/so101_stop            # hold the arm where it is
+target/release/so101_stop --release  # let it go
+```
+
+The daemon pins all six joints where they were, with the gains they had, until somebody runs
+`--release`. Python can be hung or dead. The gripper is pinned where it is too, so it stops
+squeezing and may drop what it held. After the release the arm still waits for the client's next
+command and then takes 3 s to walk to it (picked, not measured). `FAULT_STOPPED` is set from the stop
+until that command. Losing sight of the arm still zeroes the duty, and Ctrl-C, `SIGTERM` and the
+Shutdown command still let it fall. Details in `src/stop.rs`.
+
+- **It does not catch a limp arm.** If the client was already silent, the arm stays limp.
+- **It cannot stop a daemon built before 2026-12-26.** The signal would kill one, so `so101_stop`
+  checks, sends nothing, and says so.
+- **Nothing but a person may run it.** No code here calls it.
+- **Not yet run on the arm.** Tried 2026-12-26 with the real daemon against six pretend servos. How
+  far a loaded joint sags off the pin is the first thing to measure.
+
 Validate with **monitor mode**, which cannot run away: Python writes nothing, so the watchdog holds
 PWM at zero and the arm stays limp. Move each joint by hand and confirm the positions track it with
 no comms errors in the daemon's per-second summary. Fall back with `--sync-read false --loop-hz 300`.

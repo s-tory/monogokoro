@@ -82,6 +82,9 @@ FAULT_STARTLE = 1 << 7
 # set until the daemon restarts, and targets sent meanwhile are ignored. Mirrors shm.rs's
 # FAULT_EXHAUSTED.
 FAULT_EXHAUSTED = 1 << 8
+# A person stopped the arm (`so101_stop`): the daemon holds it where it was, and targets sent meanwhile
+# are ignored. Stays set after the release until the next command. Mirrors shm.rs's FAULT_STOPPED.
+FAULT_STOPPED = 1 << 9
 
 # Bits of the Feetech status error byte. bit0 is the one this arm raises. How much room there is
 # above the servos' own Min_Voltage_Limit of 4.0 V is a property of the supply, not of the arm:
@@ -115,6 +118,11 @@ _FAULT_NAMES: tuple[tuple[int, str], ...] = (
         FAULT_EXHAUSTED,
         "exhausted (the battery ran out: the arm is returning to its rest pose or already limp; "
         "charge the pack and restart the daemon)",
+    ),
+    (
+        FAULT_STOPPED,
+        "stopped (a person stopped the arm with so101_stop; targets are ignored until "
+        "`so101_stop --release`)",
     ),
     (
         FAULT_POS_LIMIT,

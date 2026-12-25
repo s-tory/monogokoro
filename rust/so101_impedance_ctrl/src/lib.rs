@@ -14,6 +14,8 @@ pub mod shm;
 /// The startle reflex, the second brainstem nucleus after `pontine`: an onset in the ears'
 /// audio (`rust/cochlea`) pins the arm joints for a moment. Off unless `--startle-port` is given.
 pub mod startle;
+/// A stop that holds the arm until a person lets it go. Works without Python.
+pub mod stop;
 /// Smooths jumps in the commanded target; next to the cerebellum because losing the cerebellum is
 /// what makes corrections jerky. See the module doc.
 pub mod superpose;

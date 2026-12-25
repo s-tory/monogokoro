@@ -242,6 +242,18 @@ impl Retreat {
         (target_pos, self.phase)
     }
 
+    /// A person stopped the arm (`crate::stop`). If it was on its way, it starts over from where it
+    /// is once it is let go: the clock would otherwise have run out meanwhile and dropped it.
+    pub fn interrupt(&mut self) {
+        if self.phase == RetreatPhase::Returning {
+            self.phase = RetreatPhase::Idle;
+        }
+    }
+
+    pub fn phase(&self) -> RetreatPhase {
+        self.phase
+    }
+
     /// Counts each arm joint is away from the rest pose.
     pub fn off_rest(&self, present_pos: &[f32; NUM_MOTORS]) -> [f32; ARM] {
         std::array::from_fn(|i| wrapped_delta(present_pos[i], self.rest_raw[i]))

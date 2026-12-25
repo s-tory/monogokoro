@@ -27,6 +27,7 @@ use so101_impedance_ctrl::pontine;
 use so101_impedance_ctrl::rt;
 use so101_impedance_ctrl::shm::{self, ShmLayout, NUM_MOTORS};
 use so101_impedance_ctrl::startle;
+use so101_impedance_ctrl::stop::{self, Stop};
 use so101_impedance_ctrl::superpose::Superposer;
 
 /// Motor IDs, matching `src/lerobot/robots/so_follower/so_follower.py`'s `Motor(id, "sts3215", ...)`
@@ -547,7 +548,14 @@ extern "C" fn on_shutdown_signal(_sig: libc::c_int) {
     }
 }
 
-fn install_shutdown_handler() {
+/// Set by `SIGUSR1`, cleared by `SIGUSR2`: a person wants the arm held still. See `stop.rs`.
+static STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_stop_signal(sig: libc::c_int) {
+    STOP_REQUESTED.store(sig == libc::SIGUSR1, Ordering::Relaxed);
+}
+
+fn install_signal_handlers() {
     // SAFETY: installing a handler that does nothing but an atomic store. `signal()` on
     // Linux/glibc gives BSD semantics -- the handler stays installed and syscalls restart -- which
     // is what we want.
@@ -560,6 +568,11 @@ fn install_shutdown_handler() {
             libc::SIGTERM,
             on_shutdown_signal as *const () as libc::sighandler_t,
         );
+        // Unhandled, either of these would kill the daemon with the torque on. `so101_stop` looks
+        // for these handlers before it sends anything.
+        for sig in [libc::SIGUSR1, libc::SIGUSR2] {
+            libc::signal(sig, on_stop_signal as *const () as libc::sighandler_t);
+        }
     }
 }
 
@@ -930,7 +943,7 @@ fn main() {
         args.cerebellum_weights,
     );
 
-    install_shutdown_handler();
+    install_signal_handlers();
 
     // The cerebellum is an enhancement, never a prerequisite: no Vulkan driver, a headless host or
     // a GPU in a bad state must all still leave the arm running. So a failure here degrades to the
@@ -1120,6 +1133,9 @@ fn main() {
     // `None` because "no error" is the state a motor is assumed to be in until it says otherwise.
     let mut prev_servo_error_by_id = [0u8; feetech::MAX_MOTOR_ID + 1];
 
+    let mut stop = Stop::new();
+    let mut stop_logged = false;
+
     log::info!("entering control loop at {} Hz", args.loop_hz);
     loop {
         let loop_start = std::time::Instant::now();
@@ -1130,6 +1146,11 @@ fn main() {
         // startup. Left untracked, either one turns the travel gate into a machine for rejecting
         // every joint at once -- which is a torque drop on a loaded arm, not a missed rejection.
         let applied = poll_and_apply_commands(&mut bus, &layout.command);
+        // Even a failed one may have reached the servo.
+        let reframed = applied.is_some_and(|c| {
+            c.kind == shm::CommandKind::SetOperatingMode as u32
+                || c.kind == shm::CommandKind::SetCalibration as u32
+        });
         if let Some(cmd) = applied.filter(|c| c.status == 0) {
             if let Some(i) = MOTOR_IDS.iter().position(|&id| id == cmd.motor_id) {
                 if cmd.kind == shm::CommandKind::SetOperatingMode as u32 {
@@ -1199,7 +1220,8 @@ fn main() {
         ) {
             last_good_input = snapshot;
         }
-        let (target_pos, target_vel, k_gain, d_gain, raw_context, input_ts) = last_good_input;
+        let (target_pos, target_vel, mut k_gain, mut d_gain, raw_context, input_ts) =
+            last_good_input;
 
         let now_ns = monotonic_ns();
         let fresh = input_is_fresh(now_ns, input_ts, watchdog_timeout_ns);
@@ -1405,7 +1427,7 @@ fn main() {
             );
         }
 
-        let safe = fresh && !blind;
+        let mut safe = fresh && !blind;
 
         // Smooth only what the writer jumped by; an untrusted tick forgets the stream so a resumed
         // one is taken as it stands rather than "corrected" toward.
@@ -1455,13 +1477,69 @@ fn main() {
             target_vel
         };
 
+        // A person's stop: over the policy and the startle freeze, and over the way back to the rest
+        // pose too -- somebody said "hold still". Only losing sight of the arm outranks it.
+        let stop_requested = STOP_REQUESTED.load(Ordering::Relaxed);
+        if blind {
+            stop.lost_sight();
+        } else {
+            let limp = retreat
+                .as_ref()
+                .is_some_and(|r| r.phase() == hypothalamus::RetreatPhase::Limp);
+            match stop.tick(&stop::Tick {
+                now_ns,
+                requested: stop_requested,
+                driven: fresh && !limp,
+                read_ok: blind_ticks == 0,
+                reframed,
+                input_ts,
+                target_pos,
+                k_gain,
+                d_gain,
+                present_pos,
+            }) {
+                stop::Drive::Client => {}
+                stop::Drive::Hold {
+                    target_pos: pin,
+                    k_gain: k,
+                    d_gain: d,
+                } => {
+                    (target_pos, k_gain, d_gain) = (pin, k, d);
+                    target_vel = [0.0; NUM_MOTORS];
+                    safe = true;
+                }
+                stop::Drive::Limp => safe = false,
+                stop::Drive::Resume { target_pos: way } => {
+                    target_pos = way;
+                    target_vel = [0.0; NUM_MOTORS];
+                }
+            }
+        }
+        if stop.engaged() != stop_logged {
+            stop_logged = stop.engaged();
+            log::warn!(
+                "{} mono_ns={now_ns} at {present_pos:.0?}",
+                if stop_logged {
+                    "STOPPED by a person"
+                } else {
+                    "stop over, the client has the arm again"
+                }
+            );
+        }
+        let holding_still = stop_requested && stop.engaged();
+        if holding_still {
+            if let Some(r) = retreat.as_mut() {
+                r.interrupt();
+            }
+        }
+
         // Out of battery: the way back to the rest pose replaces the targets (after the startle
         // freeze, which it overrides), then the tick counts as unsafe for good.
         let phase;
         (target_pos, phase) = match retreat.as_mut() {
             Some(r) => r.tick(
                 now_ns,
-                exhausted,
+                exhausted && !holding_still,
                 safe,
                 target_pos,
                 present_pos,
@@ -1605,6 +1683,9 @@ fn main() {
         }
         if phase != hypothalamus::RetreatPhase::Idle {
             fault_flags |= shm::FAULT_EXHAUSTED;
+        }
+        if stop.engaged() {
+            fault_flags |= shm::FAULT_STOPPED;
         }
         // Drained once per tick, after every transaction this tick has made, so the flag means
         // "a servo complained while we were driving it" rather than "a servo complained once".
