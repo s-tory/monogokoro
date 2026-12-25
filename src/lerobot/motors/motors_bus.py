@@ -156,7 +156,9 @@ def center_homing_on_travel(
     # Sign-magnitude register: keep the offset within one turn of zero. A shift by whole turns does
     # not change the reported position, which the servo already reports modulo one turn.
     new_offset = (round(homing_offset) + shift + half) % resolution - half
-    new_min = half - span // 2
+    # Shift the measured stop itself: the middle of an odd travel falls between two counts, so a
+    # minimum rebuilt from half the span can land one count away from what the offset gives.
+    new_min = round(travel_min) - shift
     # The modulo lands in [-half, half + 1], but the register's magnitude stops at half (2047 for
     # 11 bits), and +2048 and -2048 are the same position, so neither fits. Back off one count:
     # Present = Actual - Homing, so the travel then reads one count higher.

@@ -56,5 +56,19 @@ def test_every_starting_offset_fits_the_register():
         assert hi - lo == 3876
 
 
+def test_an_odd_travel_reports_the_limits_the_written_offset_gives():
+    # The middle of an odd travel falls between two counts. Reported in review of
+    # huggingface/lerobot#4583 (2026-12-24): the limits came out as 1997 and 2098.
+    assert center_homing_on_travel(0, 101, 202, 4096) == (-1895, 1996, 2097)
+
+
+@pytest.mark.parametrize(("travel_min", "travel_max"), [(105, 3990), (86, 4009), (157, 4033), (-1006, 2825)])
+def test_the_limits_are_where_the_stops_read_under_the_new_offset(travel_min, travel_max):
+    for homing in range(-2047, 2048):
+        offset, lo, hi = center_homing_on_travel(homing, travel_min, travel_max, 4096)
+        # Present = Actual - Homing, modulo one turn.
+        assert (lo, hi) == tuple((stop + homing - offset) % 4096 for stop in (travel_min, travel_max))
+
+
 def test_a_joint_that_spins_a_full_turn_has_no_middle():
     assert center_homing_on_travel(2048, -10, 4100, 4096) is None
