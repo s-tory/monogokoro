@@ -264,6 +264,8 @@ command and then takes 3 s to walk to it (picked, not measured). `FAULT_STOPPED`
 until that command. Losing sight of the arm still zeroes the duty, and Ctrl-C, `SIGTERM` and the
 Shutdown command still let it fall. Details in `src/stop.rs`.
 
+- **It does not let go of a pinched finger.** It holds, so the grip stays closed. To free somebody, cut
+  the power.
 - **It does not catch a limp arm.** If the client was already silent, the arm stays limp.
 - **It cannot stop a daemon built before 2026-12-26.** The signal would kill one, so `so101_stop`
   checks, sends nothing, and says so.
