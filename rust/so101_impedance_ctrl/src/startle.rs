@@ -242,7 +242,7 @@ pub struct Shared {
     pub seq_gaps: AtomicU32,
     /// The board's own `dropped` counter, as last reported.
     pub board_dropped: AtomicU32,
-    /// The hunger LED's stage byte (`hypothalamus::Stage::led_byte`), and a count the control loop
+    /// The hunger LED's stage byte (`hypothalamus::led_byte`), and a count the control loop
     /// bumps each time it stands by that stage. The thread sends once per bump and never on its
     /// own, so a control loop that has hung lets the board's LED time out, like a dead daemon.
     pub led_stage: AtomicU8,

@@ -40,20 +40,22 @@ pub enum Stage {
     Exhausted,
 }
 
-impl Stage {
-    /// The stage byte `rust/cochlea` takes after `b'L'`. Exhausted is dark, not lit all night.
-    pub fn led_byte(self) -> u8 {
-        match self {
-            Stage::Full => b'1',
-            Stage::Hungry => b'2',
-            Stage::Starving => b'3',
-            Stage::Exhausted => b'0',
-        }
+/// The byte `rust/cochlea` takes after `b'L'`.
+///
+/// Asleep (`b'4'`) follows the arm and not the voltage: limp lasts until the daemon restarts, also
+/// with a freshly charged pack, and an exhausted arm still on its way to the rest pose is not asleep.
+/// Dark (`b'0'`) is left to a stage not known yet and to a daemon that has stopped.
+pub fn led_byte(shown: Option<Stage>, phase: RetreatPhase) -> u8 {
+    if phase == RetreatPhase::Limp {
+        return b'4';
+    }
+    match shown {
+        None => b'0',
+        Some(Stage::Full) => b'1',
+        Some(Stage::Hungry) => b'2',
+        Some(Stage::Starving | Stage::Exhausted) => b'3',
     }
 }
-
-/// LED byte while the stage is not known yet.
-pub const LED_OFF: u8 = b'0';
 
 /// Volts at or below which the arm is hungry, starving, exhausted; strictly falling.
 pub fn parse_thresholds(s: &str) -> Result<[f32; 3], String> {

@@ -1,6 +1,6 @@
 use so101_impedance_ctrl::hypothalamus::{
-    parse_rest_pose, parse_thresholds, Hypothalamus, Retreat, RetreatPhase, Stage, ARM, RETREAT_NS,
-    WINDOW,
+    led_byte, parse_rest_pose, parse_thresholds, Hypothalamus, Retreat, RetreatPhase, Stage, ARM,
+    RETREAT_NS, WINDOW,
 };
 
 // Made-up voltages: they exercise the logic and are not this pack's thresholds.
@@ -61,13 +61,30 @@ fn a_swapped_pack_starts_over_but_one_missed_read_does_not() {
 #[test]
 fn led_bytes_match_the_firmware_table() {
     let bytes = [
-        Stage::Full,
-        Stage::Hungry,
-        Stage::Starving,
-        Stage::Exhausted,
+        None,
+        Some(Stage::Full),
+        Some(Stage::Hungry),
+        Some(Stage::Starving),
     ]
-    .map(Stage::led_byte);
-    assert_eq!(&bytes, b"1230");
+    .map(|stage| led_byte(stage, RetreatPhase::Idle));
+    assert_eq!(&bytes, b"0123");
+}
+
+#[test]
+fn an_exhausted_arm_is_not_shown_asleep_while_it_can_still_move() {
+    // On the way back to the rest pose, and for good if there is no rest pose to go to.
+    for phase in [RetreatPhase::Idle, RetreatPhase::Returning] {
+        assert_eq!(led_byte(Some(Stage::Exhausted), phase), b'3', "{phase:?}");
+    }
+}
+
+#[test]
+fn a_limp_arm_breathes_whatever_the_battery_says() {
+    // Unplugged, then a charged pack: the arm stays limp until the daemon restarts, so the LED
+    // must not say it is ready.
+    for stage in [None, Some(Stage::Full), Some(Stage::Exhausted)] {
+        assert_eq!(led_byte(stage, RetreatPhase::Limp), b'4', "{stage:?}");
+    }
 }
 
 #[test]

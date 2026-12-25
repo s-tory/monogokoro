@@ -1665,10 +1665,7 @@ fn main() {
             if let Some(h) = hunger.as_mut() {
                 let stage = h.push(health.map(|(volts, _)| volts));
                 exhausted = stage == Some(hypothalamus::Stage::Exhausted);
-                startle_shared.show_stage(
-                    h.shown()
-                        .map_or(hypothalamus::LED_OFF, hypothalamus::Stage::led_byte),
-                );
+                startle_shared.show_stage(hypothalamus::led_byte(h.shown(), phase));
                 log::info!(
                     "hunger: {stage:?}, resting {:?} x0.1 V",
                     h.resting_decivolts()
