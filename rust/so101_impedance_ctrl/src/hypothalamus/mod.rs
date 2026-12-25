@@ -42,8 +42,8 @@ pub enum Stage {
 
 /// The byte `rust/cochlea` takes after `b'L'`.
 ///
-/// Asleep (`b'4'`) follows the arm and not the voltage: limp lasts until the daemon restarts, also
-/// with a freshly charged pack, and an exhausted arm still on its way to the rest pose is not asleep.
+/// Breathing (`b'4'`) follows the arm and not the voltage: limp lasts until the daemon restarts, also
+/// with a freshly charged pack, and an exhausted arm still on its way to the rest pose is not limp.
 /// Dark (`b'0'`) is left to a stage not known yet and to a daemon that has stopped.
 pub fn led_byte(shown: Option<Stage>, phase: RetreatPhase) -> u8 {
     if phase == RetreatPhase::Limp {
