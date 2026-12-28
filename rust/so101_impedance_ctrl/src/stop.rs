@@ -15,9 +15,26 @@
 use crate::control::{wrapped_delta, ENCODER_RESOLUTION};
 use crate::shm::NUM_MOTORS;
 
-/// How long the arm takes from the held pose to the client's targets once it is let go. The same 3 s
-/// as `hypothalamus`'s way back to the rest pose; picked, not measured.
+/// How long the arm takes from the held pose to the client's targets once it is let go, here and after
+/// a startle (`startle::Freeze`). The same 3 s as `hypothalamus`'s way back to the rest pose; picked,
+/// not measured.
 pub const RESUME_NS: u64 = 3_000_000_000;
+
+/// The targets `elapsed_ns` after the arm was let go at `pin`: a straight line per joint, the short
+/// way round, onto a target that may itself be moving. `None` once the way is over.
+pub fn way_back(
+    pin: &[f32; NUM_MOTORS],
+    target_pos: &[f32; NUM_MOTORS],
+    elapsed_ns: u64,
+) -> Option<[f32; NUM_MOTORS]> {
+    let f = elapsed_ns as f64 / RESUME_NS as f64;
+    (f < 1.0).then(|| {
+        std::array::from_fn(|i| {
+            let way = wrapped_delta(target_pos[i], pin[i]);
+            (pin[i] + way * f as f32).rem_euclid(ENCODER_RESOLUTION)
+        })
+    })
+}
 
 /// What the loop knows on one tick.
 #[derive(Clone, Copy, Debug)]
@@ -164,16 +181,13 @@ impl Stop {
                 d_gain: self.d_gain,
             },
             Phase::Resuming { start_ns } => {
-                let f = t.now_ns.saturating_sub(start_ns) as f64 / RESUME_NS as f64;
-                if !t.driven || f >= 1.0 {
-                    self.phase = Phase::Idle;
-                    return Drive::Client;
-                }
-                Drive::Resume {
-                    target_pos: std::array::from_fn(|i| {
-                        let way = wrapped_delta(t.target_pos[i], self.pin[i]);
-                        (self.pin[i] + way * f as f32).rem_euclid(ENCODER_RESOLUTION)
-                    }),
+                let elapsed_ns = t.now_ns.saturating_sub(start_ns);
+                match way_back(&self.pin, &t.target_pos, elapsed_ns) {
+                    Some(target_pos) if t.driven => Drive::Resume { target_pos },
+                    _ => {
+                        self.phase = Phase::Idle;
+                        Drive::Client
+                    }
                 }
             }
         }

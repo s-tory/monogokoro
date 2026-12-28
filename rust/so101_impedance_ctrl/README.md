@@ -640,7 +640,7 @@ A reader thread parses the board's `PCv0` packets (8 ms each) and measures every
 loop only reads atomics, so an unplugged board never holds it up. With a threshold, a packet whose
 peak crosses it upward is an onset -- and with `--startle-margin-db`, only if slot 1 is also that
 much louder than the fingertip (slot 0) in the same packet, and an onset pins the **arm joints** to where they are for
-`--startle-freeze-ms` (2000 by default since 2026-12-23; the runs below used 1000 unless the table says otherwise), after which onsets are ignored for `--startle-refractory-ms`. The gripper is
+`--startle-freeze-ms` (2000 by default since 2026-12-23; the runs below used 1000 unless the table says otherwise), after which it is led back to the targets over 3 s (since 2026-12-28) and onsets are ignored for `--startle-refractory-ms`. The gripper is
 left to the policy: pinning its target to its position would open the hand, because it holds by
 being commanded past where it can go. `FAULT_STARTLE` marks the frozen ticks, and the episodic
 rollout reads it to stop the policy's clock: no action is pulled and no frame recorded while it is
@@ -709,6 +709,41 @@ as the episode ended: a freeze needs a fresh command stream (`safe`), and there 
 constant 0.11-0.16 s includes how late the laptop recording started, so it is not a latency. One
 episode per condition, in a fixed order; claps by one person's hands; nothing like a plate
 dropping happened.
+
+All of these levels were heard at 16 kHz.
+
+### At 48 kHz (2026-12-28)
+
+The ears' firmware went to 48 kHz, which lets in sound above 8 kHz that is in none of the numbers
+above. Same bedroom; slot 1, peaks of 8 ms packets:
+
+| run                                                          | slot 1                                                                                                                                                       |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 5 claps, arm off, one person, front/left/right               | -9.6..+0.1 dBFS, three of them clipped. The same recording brought down to 16 kHz: -13.3..-0.9, 1-6 dB lower                                                 |
+| teleoperation, 70 s, no claps, no threshold                  | loudest second -30.8 dBFS. First half at ordinary speed: -38.0; the second half was meant to be faster                                                       |
+| teleoperation, 60 s, reflex at -20, a second person clapping | 9 fires, 2.0 s each, on seconds that peaked at -12.7..-1.8; no other second passed -22.2. Arm held to 13-32 counts. The operator called the movement perfect |
+
+-20 dBFS is the middle again (-20.2), and leaves about 10 dB on each side where -25 at 16 kHz had
+about 13. How many claps were made is not known in either run, so a missed clap
+or a fire without one would not show here. And this is teleoperation, not the policy of the section above, so -30.8 and
+-37.7 do not say what 48 kHz alone did to the arm's own sound.
+
+**In that run the arm jumped when the pin let go**, because the leader kept moving: the target was
+86-500 counts (8-44 deg) away by then. The jump is loud too: 500 counts gave -22.2 dBFS, 2 dB under
+the threshold, and 86 counts -52.5. So since the same day the arm is led from the pinned pose to the
+client's targets over 3 s, the way it is after a person's stop (`stop::way_back`), with
+`FAULT_STARTLE` set until it is there. A sound more than `--startle-refractory-ms` after the pin let
+go freezes it again on the way.
+
+Run on the arm the same day (teleoperation, 60 s, the operator shouting and then moving the leader
+far on purpose): 8 fires, the target 493-1435 counts (43-126 deg) away when the pin let go, and the
+second it let go in peaked at -39.4 dBFS or less, against -22.2 for the jump. The operator
+saw no stop without a shout, so -20 dBFS stays (tory, 2026-12-28). It is tighter for a voice than for
+a clap: three of the shouts peaked at only -18.6..-17.4. One second that did not fire reached -20.3,
+and whether that was a voice or the arm is not known.
+
+Leave the threshold off when recording demonstrations: the leader's action goes on while the arm
+does not follow it.
 
 ### A flexion reflex was tried and dropped (2026-12-18)
 

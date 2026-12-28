@@ -382,7 +382,8 @@ class SO101ImpedanceFollower(Robot):
         For the startle reflex. While the daemon pins the arm, a chunking policy that keeps being
         asked for actions keeps advancing through its chunk, and when the pin lets go the arm jumps
         to wherever the chunk has got to: on 2026-12-18 a 1 s freeze let the target run up to 331
-        counts (29 deg) ahead. So the rollout loop stops pulling actions while `startled`, which
+        counts (29 deg) ahead. (Since 2026-12-28 the daemon leads the arm back over 3 s instead, with
+        `startled` still set, but a chunk left running would still be 5 s stale.) So the rollout loop stops pulling actions while `startled`, which
         stops the chunk's clock, and calls this instead to keep the daemon's 75 ms watchdog fed --
         `hold_last_action_ms` alone would stop refreshing after its bound, and a freeze can be
         longer than that.

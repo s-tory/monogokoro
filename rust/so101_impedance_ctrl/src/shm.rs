@@ -138,7 +138,7 @@ pub const FAULT_TENDON_INHIBITION: u32 = 1 << 5;
 /// spent three weeks reading under-voltage cut-outs as bus errors. A flag that cannot tell them
 /// apart would preserve exactly that confusion.
 pub const FAULT_SERVO_ERROR: u32 = 1 << 6;
-/// The startle reflex is holding the arm joints pinned this tick (`startle::Freeze`). Not an
+/// The startle reflex has the arm joints this tick: pinned, or led back afterwards (`startle::Freeze`). Not an
 /// error: like [`FAULT_TENDON_INHIBITION`], it says the command on this tick is not the policy's.
 pub const FAULT_STARTLE: u32 = 1 << 7;
 /// The battery ran out: the arm is on its way to the rest pose, or already limp there

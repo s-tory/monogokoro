@@ -214,10 +214,12 @@ adds two context channels from the policy layer to the end of the mossy fibres.
 
 Two ear mics, one behind each wrist camera, 90 mm apart (photos and circuit in
 [`rust/cochlea`](rust/cochlea/README.md), in Japanese), are read by a daemon thread every 8 ms. When the
-right ear crosses -25 dBFS upward, the arm joints (not the gripper) are pinned where they are for 2 s, and
-the policy's chunk clock stops with them (2 s since 2026-12-23; every number below was taken at 1 s). At the ears the arm's own loudest second was -37.7 dBFS, about
+right ear crosses -20 dBFS upward, the arm joints (not the gripper) are pinned where they are for 2 s, then
+led back to the target over 3 s; the policy's chunk clock stops until they are there. The threshold was measured again
+on 2026-12-28, when the ears went to 48 kHz. Before that it was -25 dBFS at 16 kHz, and every number below was taken at
+16 kHz with a 1 s freeze and no leading back. At the ears the arm's own loudest second was -37.7 dBFS, about
 25 dB under a clap (-11.3 dBFS or louder). With the reflex on (2026-12-21), 31 of 32 claps froze the arm
-and nothing else did (numbers in the daemon's README, "With ears").
+and nothing else did (numbers in the daemon's README, "With ears" and "At 48 kHz").
 
 On 2026-12-18 the same two mics sat under the fingertip silicone and on the servo case, and a freeze
 needed the servo side past the threshold and louder than the fingertip in the same instant (louder at

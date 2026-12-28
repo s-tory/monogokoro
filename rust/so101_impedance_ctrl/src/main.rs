@@ -517,7 +517,7 @@ struct Cli {
     #[arg(long, allow_hyphen_values = true)]
     startle_margin_db: Option<f32>,
 
-    /// How long the arm joints are pinned after an onset. 300 was tried first on 2026-12-18 and
+    /// How long the arm joints are pinned after an onset, before 3 s of being led back. 300 was tried first on 2026-12-18 and
     /// the operator could not see it with the arm moving at ~3-15 deg/s; 1000 was seen, but on
     /// 2026-12-23 the operator asked for 2000 because 1 s was still hard to read as a reaction.
     /// Chosen by eye, not derived. The runs of 2026-12-18 and 2026-12-21 used 1000; on 2026-12-23 one
@@ -1440,7 +1440,7 @@ fn main() {
             None => target_pos,
         };
 
-        // Startle: pin the arm joints where they are for a moment. After the superposer, so the
+        // Startle: pin the arm joints where they are for a moment, then lead them back. After the superposer, so the
         // freeze is what the arm is actually commanded, and before the error is taken, so the
         // cerebellum sees the freeze as part of the command rather than as an error to learn.
         let (mut target_pos, startled) = startle_freeze.tick(
@@ -1463,8 +1463,8 @@ fn main() {
             startle_fired_logged = startle_freeze.fired;
             log::warn!("startle fired mono_ns={now_ns} (arm joints pinned)");
         }
-        // A pinned joint is commanded to be still; a velocity target left in place would have D
-        // pushing it along the policy's path.
+        // A pinned joint is commanded to be still, and one being led back is not on the policy's path; a
+        // velocity target left in place would have D pushing it along there.
         let mut target_vel: [f32; NUM_MOTORS] = if startled {
             std::array::from_fn(|i| {
                 if i == startle::GRIPPER {

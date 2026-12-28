@@ -149,10 +149,53 @@ fn an_onset_pins_the_arm_where_it_is_and_leaves_the_gripper_to_the_policy() {
     assert_eq!(out[0], 1510.0);
     assert_eq!(out[GRIPPER], 2100.0);
 
-    let (out, held) = f.tick(301 * MS, 1, true, targets(2100.0), targets(1600.0));
-    assert!(!held, "the freeze lasts 300 ms");
-    assert_eq!(out, targets(2100.0));
     assert_eq!(f.fired, 1);
+}
+
+#[test]
+fn after_the_freeze_the_arm_is_led_back_to_a_moving_target_without_a_step() {
+    let mut f = Freeze::new(300, 1000, 0);
+    f.tick(0, 1, true, targets(1000.0), targets(1000.0));
+    // The leader ran 500 counts ahead during the freeze. No step at the moment the pin lets go.
+    let (out, held) = f.tick(300 * MS, 1, true, targets(1500.0), targets(1010.0));
+    assert!(held, "the way back is still the reflex's");
+    assert_eq!((out[0], out[GRIPPER]), (1000.0, 1500.0));
+    // Half way there after half of RESUME_NS, measured to where the target is now.
+    let (out, held) = f.tick(1800 * MS, 1, true, targets(1700.0), targets(1200.0));
+    assert!(held);
+    assert_eq!((out[0], out[GRIPPER]), (1350.0, 1700.0));
+    // No tick on the way asks for more than its share.
+    let mut last = 1350.0;
+    for ms in 1801..3300 {
+        let (out, _) = f.tick(ms * MS, 1, true, targets(1700.0), targets(1200.0));
+        assert!((out[0] - last).abs() < 0.5, "{ms} ms: {last} -> {}", out[0]);
+        last = out[0];
+    }
+    let (out, held) = f.tick(3300 * MS, 1, true, targets(1700.0), targets(1690.0));
+    assert!(!held);
+    assert_eq!(out, targets(1700.0));
+}
+
+#[test]
+fn a_sound_on_the_way_back_freezes_the_arm_where_it_has_got_to() {
+    let mut f = Freeze::new(300, 1000, 0);
+    f.tick(0, 1, true, targets(1000.0), targets(1000.0));
+    f.tick(300 * MS, 1, true, targets(1500.0), targets(1000.0));
+    // 1.2 s after the pin let go: past the refractory period, still on the way.
+    let (out, held) = f.tick(1500 * MS, 2, true, targets(1500.0), targets(1190.0));
+    assert!(held);
+    assert_eq!((f.fired, out[0]), (2, 1190.0));
+}
+
+#[test]
+fn an_unsafe_tick_on_the_way_back_ends_it() {
+    let mut f = Freeze::new(300, 1000, 0);
+    f.tick(0, 1, true, targets(1000.0), targets(1000.0));
+    f.tick(300 * MS, 1, true, targets(1500.0), targets(1000.0));
+    f.tick(400 * MS, 1, false, targets(1500.0), targets(1000.0));
+    let (out, held) = f.tick(500 * MS, 1, true, targets(1500.0), targets(900.0));
+    assert!(!held);
+    assert_eq!(out, targets(1500.0));
 }
 
 #[test]
@@ -161,8 +204,8 @@ fn onsets_during_a_freeze_or_its_refractory_period_are_counted_not_obeyed() {
     f.tick(0, 1, true, targets(0.0), targets(0.0));
     f.tick(100 * MS, 2, true, targets(0.0), targets(0.0)); // during the freeze
     f.tick(300 * MS, 2, true, targets(0.0), targets(0.0)); // freeze ends here
-    let (_, held) = f.tick(800 * MS, 3, true, targets(0.0), targets(0.0)); // refractory
-    assert!(!held);
+    f.tick(800 * MS, 3, true, targets(0.0), targets(0.0)); // refractory
+    assert_eq!((f.fired, f.suppressed), (1, 2));
     let (_, held) = f.tick(1301 * MS, 4, true, targets(0.0), targets(0.0));
     assert!(held, "refractory is over 1000 ms after the freeze ended");
     assert_eq!((f.fired, f.suppressed), (2, 2));

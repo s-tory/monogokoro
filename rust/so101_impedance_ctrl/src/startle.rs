@@ -14,8 +14,8 @@
 //! measures every packet. If a threshold is given, a packet whose peak on the chosen slot crosses
 //! it after one that did not is an *onset*. The control loop turns an onset into a freeze: the
 //! arm joints' targets are pinned to where they were at that tick for `--startle-freeze-ms`, then
-//! no new freeze can start for `--startle-refractory-ms`. The gripper is left alone -- see
-//! [`Freeze`].
+//! led back to the client's over [`RESUME_NS`]. No new freeze can start for
+//! `--startle-refractory-ms` after the pin lets go. The gripper is left alone -- see [`Freeze`].
 //!
 //! Detection is in the thread, not the loop, because the loop samples at 400 Hz while packets
 //! arrive in USB bursts: a loop that only read "the latest packet" could step over the one loud
@@ -41,10 +41,12 @@
 //! 2026-12-18 and could not be seen, 1000 ms was seen but still hard to read as a reaction, and 2000
 //! ms was easy to see (one episode, 2026-12-23). The refractory default is neither measured nor derived.
 //!
-//! A freeze only holds the daemon's side. A chunking policy that keeps being asked for actions
-//! runs on through its chunk meanwhile, and the arm jumps when the pin lets go -- up to 29 deg
-//! after a 1 s freeze. The rollout loop therefore stops pulling actions while `FAULT_STARTLE` is
-//! set (`SO101ImpedanceFollower.startled`, `rollout/strategies/episodic.py`).
+//! A freeze only holds the daemon's side: the client's target moves on meanwhile. Until 2026-12-28
+//! the arm jumped to it when the pin let go -- up to 29 deg after a 1 s freeze under a chunking
+//! policy, 44 deg after 2 s under a person's leader arm, loud enough to come within 2 dB of the
+//! threshold. So the arm is led back over 3 s, as after a person's stop. `FAULT_STARTLE` stays set until
+//! it is back, and the rollout loop pulls no actions while it is
+//! (`SO101ImpedanceFollower.startled`, `rollout/strategies/episodic.py`).
 
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
@@ -53,6 +55,9 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use crate::shm::NUM_MOTORS;
+use crate::stop::way_back;
+#[cfg(doc)]
+use crate::stop::RESUME_NS;
 
 /// Packet magic written by `rust/cochlea/src/bin/main.rs`.
 pub const MAGIC: &[u8; 4] = b"PCv0";
@@ -436,6 +441,8 @@ pub struct Freeze {
     seen_onsets: u32,
     /// `(started_ns, pinned targets)` of the freeze in progress.
     active: Option<(u64, [f32; NUM_MOTORS])>,
+    /// `(let go at ns, from where)` while the arm is on its way back to the client's targets.
+    returning: Option<(u64, [f32; NUM_MOTORS])>,
     /// End of the last freeze; no new one before `ended + refractory`.
     last_end_ns: Option<u64>,
     pub fired: u32,
@@ -476,6 +483,7 @@ impl Freeze {
             refractory_ns: refractory_ms * 1_000_000,
             seen_onsets: initial_onsets,
             active: None,
+            returning: None,
             last_end_ns: None,
             fired: 0,
             suppressed: 0,
@@ -484,11 +492,11 @@ impl Freeze {
         }
     }
 
-    /// One tick. Returns the targets to use (the input, or the pinned ones with the gripper's
-    /// passed through) and whether a freeze is holding this tick.
+    /// One tick. Returns the targets to use (the input, or the reflex's with the gripper's passed
+    /// through) and whether they are the reflex's: pinned, or on the way back.
     ///
-    /// `safe` false cancels a freeze and swallows onsets: an unsafe tick commands zero duty anyway,
-    /// and a freeze carried across one would pin the arm to a pose it is no longer in.
+    /// `safe` false cancels both and swallows onsets: an unsafe tick commands zero duty anyway, and
+    /// a freeze carried across one would pin the arm to a pose it is no longer in.
     pub fn tick(
         &mut self,
         now_ns: u64,
@@ -500,14 +508,16 @@ impl Freeze {
         let new = onsets.wrapping_sub(self.seen_onsets);
         self.seen_onsets = onsets;
 
-        if let Some((start, _)) = self.active {
+        if let Some((start, pinned)) = self.active {
             if !safe || now_ns.saturating_sub(start) >= self.freeze_ns {
                 self.active = None;
+                self.returning = Some((now_ns, pinned));
                 self.last_end_ns = Some(now_ns);
                 self.finished = Some(self.report);
             }
         }
         if !safe {
+            self.returning = None;
             return (target_pos, false);
         }
 
@@ -519,21 +529,32 @@ impl Freeze {
                 self.suppressed += new;
             } else {
                 self.active = Some((now_ns, present_pos));
+                self.returning = None;
                 self.report = FreezeReport::default();
                 self.fired += 1;
                 self.suppressed += new - 1;
             }
         }
 
-        match self.active {
-            Some((_, pinned)) => {
-                self.report.max_drift = self
-                    .report
-                    .max_drift
-                    .max(max_abs_delta(&present_pos, &pinned));
-                self.report.policy_lead = max_abs_delta(&target_pos, &pinned);
-                self.report.ticks += 1;
-                let mut out = pinned;
+        let reflex = if let Some((_, pinned)) = self.active {
+            self.report.max_drift = self
+                .report
+                .max_drift
+                .max(max_abs_delta(&present_pos, &pinned));
+            self.report.policy_lead = max_abs_delta(&target_pos, &pinned);
+            self.report.ticks += 1;
+            Some(pinned)
+        } else {
+            let way = self.returning.and_then(|(start, from)| {
+                way_back(&from, &target_pos, now_ns.saturating_sub(start))
+            });
+            if way.is_none() {
+                self.returning = None;
+            }
+            way
+        };
+        match reflex {
+            Some(mut out) => {
                 out[GRIPPER] = target_pos[GRIPPER];
                 (out, true)
             }

@@ -74,7 +74,7 @@ FAULT_TENDON_INHIBITION = 1 << 5
 # bigger supply versus a smaller command -- and this arm spent three weeks reading under-voltage
 # cut-outs as bus errors.
 FAULT_SERVO_ERROR = 1 << 6
-# The startle reflex is pinning the arm joints this tick (daemon `--startle-port` with
+# The startle reflex has the arm joints this tick, pinned or being led back to the targets (daemon `--startle-port` with
 # `--startle-threshold-dbfs`). Not an error: the command on this tick is the reflex's, not the
 # policy's. Mirrors shm.rs's FAULT_STARTLE.
 FAULT_STARTLE = 1 << 7
@@ -111,7 +111,7 @@ _FAULT_NAMES: tuple[tuple[int, str], ...] = (
     ),
     (
         FAULT_STARTLE,
-        "startle (an onset in the ears' audio pinned the arm joints; the targets this "
+        "startle (an onset in the ears' audio froze the arm joints, or they are being led back; the targets this "
         "tick are the reflex's, the gripper still follows the policy)",
     ),
     (
