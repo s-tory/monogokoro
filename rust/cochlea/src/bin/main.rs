@@ -1,13 +1,14 @@
 //! The ears (cochlea) v0, raw-audio mode: stream both ICS-43434 mics to the PC untouched.
 //!
-//! Written on 2026-12-10 as the raw mode of a Pacinian corpuscle (a fingertip slip sensor), and
-//! unchanged since the mics moved to the wrist as ears (`README.md`). The only reader on the PC
-//! is the daemon's startle reflex (`rust/so101_impedance_ctrl/src/startle.rs`); the magic stays
+//! Written on 2026-12-10 as the raw mode of a Pacinian corpuscle (a fingertip slip sensor); the
+//! mics have since moved to the wrist as ears (`README.md`). The only reader on the robot's side is
+//! the daemon's startle reflex (`rust/so101_impedance_ctrl/src/startle.rs`); the magic stays
 //! `PCv0` so the two keep matching.
 //!
-//! I2S master, Philips, 16 kHz, 2 slots x 32 bit (the ICS-43434 wants 64 SCK per WS frame and
-//! sends 24-bit two's complement, MSB first). 16 kHz is the mic's low-power mode
-//! (6.25-18.75 kHz per the datasheet); high-performance mode starts at 23 kHz.
+//! I2S master, Philips, 48 kHz, 2 slots x 32 bit (the ICS-43434 wants 64 SCK per WS frame and
+//! sends 24-bit two's complement, MSB first). 48 kHz is in the mic's
+//! high-performance mode (23-51.6 kHz per the datasheet). Until 2026-12-28 this ran at 16 kHz, its
+//! low-power mode; going down to that later is a filter, going up is not possible.
 //!
 //! Pins (README.md circuit): BCLK = D1/GPIO3, WS (LRCL) = D2/GPIO4, SD (DOUT) = D3/GPIO5.
 //!
@@ -23,7 +24,7 @@
 //!
 //! Which slot is the mic with SEL tied low is NOT assumed here: the tap test decides it.
 //!
-//! The other direction carries the hunger LED (D10/GPIO10 -> 1 kOhm -> LED -> GND, lit on high):
+//! The other direction carries the hunger LED (D10/GPIO10 -> 220 Ohm -> LED -> GND, lit on high):
 //! two bytes, `b'L'` then a stage, repeated about once a second by the daemon
 //! (`rust/so101_impedance_ctrl/src/hypothalamus/`).
 //!
@@ -69,9 +70,10 @@ use esp_hal::usb::usb_serial_jtag::UsbSerialJtag;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-const SAMPLE_RATE_HZ: u32 = 16_000;
-/// Stereo frames per USB packet: 128 frames = 8 ms at 16 kHz.
-const FRAMES: usize = 128;
+const SAMPLE_RATE_HZ: u32 = 48_000;
+/// Stereo frames per USB packet: 384 frames = 8 ms at 48 kHz. 8 ms is what the startle reflex
+/// takes a peak over, so it stays put when the rate changes.
+const FRAMES: usize = 384;
 /// One stereo frame in the DMA buffer: two 32-bit slots.
 const FRAME_BYTES: usize = 8;
 const HEADER_BYTES: usize = 12;
@@ -91,8 +93,8 @@ const BREATH_IN_TICKS: u32 = 1000 / LED_TICK_MS;
 const BREATH_OUT_TICKS: u32 = 900 / LED_TICK_MS;
 const BREATH_REST_TICKS: u32 = 600 / LED_TICK_MS;
 
-/// Above the 8 kHz the mics can hear at 16 kHz sampling: the LED sits on the ears' board.
-const LED_PWM_HZ: u32 = 20_000;
+/// Above the 24 kHz that 48 kHz sampling can carry: the LED sits on the ears' board.
+const LED_PWM_HZ: u32 = 25_000;
 /// Full on, in the units of `Duty11Bit`.
 const LED_ON: u32 = 1 << 11;
 /// The top of a breath. 30% could not be seen by day (tory, 2026-12-25).
@@ -234,11 +236,11 @@ fn main() -> ! {
         .with_din(peripherals.GPIO5)
         .build();
 
-    // 16 KiB = 128 ms of audio at 128 KiB/s: room for the host to stall briefly. The chunk (one
+    // 48 KiB = 128 ms of audio at 384 kB/s: room for the host to stall briefly. The chunk (one
     // DMA descriptor) must be a whole number of 8-byte frames: with 1023 one descriptor's worth of
-    // samples per buffer lap (every 128 ms, both channels at once) came out as a constant 0x00FF,
+    // samples per buffer lap (both channels at once) came out as a constant 0x00FF,
     // which on 2026-12-10 looked like a broadband 8-35 Hz room rumble until the counts were read.
-    let mut buffer = dma_rx_stream_buffer!(16 * 1024, 1024);
+    let mut buffer = dma_rx_stream_buffer!(48 * 1024, 1024);
 
     let mut raw = [0u8; FRAMES * FRAME_BYTES];
     let mut packet = [0u8; PACKET_BYTES];

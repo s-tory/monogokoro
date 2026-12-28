@@ -10,7 +10,7 @@
 //!
 //! # What it does
 //!
-//! A reader thread parses the board's `PCv0` packets (128 stereo frames = 8 ms at 16 kHz) and
+//! A reader thread parses the board's `PCv0` packets (384 stereo frames = 8 ms at 48 kHz) and
 //! measures every packet. If a threshold is given, a packet whose peak on the chosen slot crosses
 //! it after one that did not is an *onset*. The control loop turns an onset into a freeze: the
 //! arm joints' targets are pinned to where they were at that tick for `--startle-freeze-ms`, then
@@ -25,7 +25,9 @@
 //!
 //! The threshold and the margin have no defaults. With the ears (2026-12-21) the arm's own loudest
 //! second was -37.7 dBFS and claps -11.3 dBFS or louder on slot 1; -25 on slot 1 with no margin
-//! fired on 31 of 32 claps and nothing else (daemon README, "With ears"). The rest of this section
+//! fired on 31 of 32 claps and nothing else (daemon README, "With ears"). All of that was heard at
+//! 16 kHz. At 48 kHz (2026-12-28) claps were -9.6 or louder and teleoperation -30.8 at most, so the
+//! level in use is -20 (daemon README, "At 48 kHz"). The rest of this section
 //! is the old placement. On 2026-12-18 (SmolVLA 020000 picking chips,
 //! one 118 s episode without claps and one 123 s episode with a clap every ~5 s) the loudest
 //! second on slot 1 without claps was -13.4 dBFS, and no second reached -13; with claps 22 did.
@@ -56,7 +58,7 @@ use crate::shm::NUM_MOTORS;
 pub const MAGIC: &[u8; 4] = b"PCv0";
 const HEADER_BYTES: usize = 12;
 /// More frames than this in one packet is a corrupted header, not a packet. The firmware sends
-/// 128; the bound only has to stop a garbage `frames` field from making the parser wait forever.
+/// 384; the bound only has to stop a garbage `frames` field from making the parser wait forever.
 const MAX_FRAMES: usize = 4096;
 /// Floor for a silent packet, so a level is always a finite number.
 pub const SILENCE_DBFS: f32 = -120.0;
@@ -149,7 +151,7 @@ fn to_dbfs(x: f64) -> f32 {
 /// Per-slot level of a packet, with the packet's own mean removed first.
 ///
 /// The mean is removed because the mics carry a DC offset, and a peak measured from zero would
-/// report the offset as sound. Over 128 frames this is a crude high-pass (about 125 Hz at 16 kHz,
+/// report the offset as sound. Over one 8 ms packet this is a crude high-pass (about 125 Hz,
 /// derived from the window length, not a designed filter); a clap is broadband and loses little.
 pub fn levels(frames: &[[i16; 2]]) -> [Level; 2] {
     std::array::from_fn(|ch| {

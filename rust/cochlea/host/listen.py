@@ -1,7 +1,7 @@
 """Listen to the ears' raw-audio stream (firmware: ../src/bin/main.rs).
 
 Prints the level of each I2S slot every 100 ms, so tapping one mic shows which slot it is.
-Optionally saves the stream as a 16 kHz stereo WAV for spectra.
+Optionally saves the stream as a 48 kHz stereo WAV for spectra.
 
     conda run -n monogokoro python rust/cochlea/host/listen.py
     conda run -n monogokoro python rust/cochlea/host/listen.py --wav tap.wav --seconds 20
@@ -20,7 +20,8 @@ from serial.tools import list_ports
 
 MAGIC = b"PCv0"
 HEADER = struct.Struct("<4sIHH")  # magic, seq, dropped, frames
-RATE_HZ = 16_000
+RATE_HZ = 48_000
+FRAMES = 384  # per packet; the 16 kHz firmware (before 2026-12-28) sent 128
 ESPRESSIF_VID = 0x303A
 
 
@@ -71,7 +72,7 @@ def main() -> None:
     """Parse the arguments, then print levels (and write the WAV) until stopped."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", help="serial device (default: the one Espressif USB port)")
-    ap.add_argument("--wav", help="also save the stream here (16 kHz, slot 0 = left)")
+    ap.add_argument("--wav", help="also save the stream here (48 kHz, slot 0 = left)")
     ap.add_argument("--seconds", type=float, help="stop after this long")
     args = ap.parse_args()
 
@@ -96,6 +97,8 @@ def listen(port: str, wav, seconds: float | None) -> None:
         window = []
         try:
             for seq, dropped, frames in packets(ser):
+                if len(frames) != FRAMES:
+                    sys.exit(f"{len(frames)} frames per packet, not {FRAMES}: not the 48 kHz firmware")
                 if last_seq is not None and seq != (last_seq + 1) & 0xFFFFFFFF:
                     gaps += 1
                 last_seq = seq
